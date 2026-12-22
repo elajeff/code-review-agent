@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .checks import run_pytest_once
@@ -15,6 +15,7 @@ from .git_diff import find_repo_root, get_python_diff
 from .models import CheckResult, ReviewReport
 from .report import write_report
 from .review_steps import check_response
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="code-review-agent", description="Evidence-based review of a Python Git diff.")
@@ -152,7 +153,7 @@ def _run_review(args: argparse.Namespace) -> int:
         report = ReviewReport(
             repository=str(repo),
             base_ref=args.base,
-            created_at=datetime.now(timezone.utc).isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
             model=settings.gemini_model,
             summary=model_response.summary,
             findings=findings,

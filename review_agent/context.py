@@ -10,9 +10,9 @@ from __future__ import annotations
 import ast
 import os
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable
 
 from .git_diff import HUNK, ChangedFile, with_new_line_numbers
 from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, safe_source_path

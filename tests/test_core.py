@@ -1,12 +1,12 @@
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import pytest
 
+from review_agent.evidence import assign_priority, validate_findings
 from review_agent.git_diff import get_python_diff, number_diff, parse_diff
 from review_agent.models import CandidateFinding
-from review_agent.evidence import assign_priority, validate_findings
 
 
 def candidate(**overrides):
@@ -189,7 +189,6 @@ def test_duplicate_finding_is_not_reported_twice(repo):
 
 
 def test_evidence_for_very_long_changed_line_can_use_a_distinctive_excerpt(tmp_path):
-    from review_agent.git_diff import ChangedFile
 
     long_line = '    return "' + ("x" * 600) + '"'
     source = tmp_path / "src" / "wallet.py"

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from review_agent.context import build_context_bundle
-from review_agent.git_diff import ChangedFile
 from review_agent.evidence import apply_context_assessments
+from review_agent.git_diff import ChangedFile
 from review_agent.models import ContextAssessment, ContextReviewResponse
 
 
