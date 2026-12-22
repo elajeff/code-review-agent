@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field, ConfigDict
+from pydantic.json_schema import SkipJsonSchema
 
 Severity = Literal["critical", "high", "medium", "low"]
 Category = Literal[
@@ -31,22 +32,32 @@ class CandidateFinding(BaseModel):
     line: int = Field(ge=1, description="Line number in the new version; must be added/changed.")
     severity: Severity
     category: Category
-    title: str = Field(min_length=6, max_length=140)
-    explanation: str = Field(min_length=20, max_length=1200)
-    preconditions: str = Field(min_length=8, max_length=600)
-    expected_behavior: str = Field(min_length=8, max_length=500)
-    actual_behavior: str = Field(min_length=8, max_length=500)
-    evidence_excerpt: str = Field(min_length=3, max_length=500)
+    # Gemini ignores maxLength in the schema, so the text fields have no upper limit.
+    title: str = Field(min_length=6)
+    explanation: str = Field(min_length=20)
+    preconditions: str = Field(min_length=8)
+    expected_behavior: str = Field(min_length=8)
+    actual_behavior: str = Field(min_length=8)
+    evidence_excerpt: str = Field(min_length=3)
     confidence: float = Field(ge=0.0, le=1.0, description="Uncalibrated model self-estimate; not proof.")
-    reproduction_hint: str = Field(default="", max_length=500)
-    reproduction_test: str = Field(default="", max_length=5000, description="Draft only; never run automatically.")
+    reproduction_hint: str = ""
+    reproduction_test: str = Field(default="", description="Draft only; never run automatically.")
+
+
+class RejectedFinding(BaseModel):
+    title: str = "Unnamed finding"
+    file: str = ""
+    line: int | None = None
+    reason: str
 
 
 class ReviewResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    summary: str = Field(default="", max_length=1000)
+    summary: str = ""
     findings: list[CandidateFinding] = Field(default_factory=list, max_length=8)
+    # Filled in while parsing the reply; left out of the schema sent to Gemini.
+    rejected: SkipJsonSchema[list[RejectedFinding]] = Field(default_factory=list)
 
 
 class ContextAssessment(BaseModel):
@@ -54,15 +65,13 @@ class ContextAssessment(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    finding_id: str = Field(min_length=1, max_length=32)
+    finding_id: str = Field(min_length=1)
     decision: ContextDecision
-    reasoning: str = Field(min_length=8, max_length=800)
+    reasoning: str = Field(min_length=8)
     evidence_file: str = Field(
-        max_length=300,
         description="Repository-relative file path from the context block that contains the quoted evidence; empty if ungrounded.",
     )
     relevant_evidence: str = Field(
-        max_length=1000,
         description="Verbatim excerpt from evidence_file; empty if the assessment is ungrounded.",
     )
 
@@ -102,13 +111,6 @@ class AcceptedFinding(BaseModel):
             "evidence_excerpt",
         }
         return self.model_dump(include=fields)
-
-
-class RejectedFinding(BaseModel):
-    title: str = "Unnamed finding"
-    file: str = ""
-    line: int | None = None
-    reason: str
 
 
 class CheckResult(BaseModel):

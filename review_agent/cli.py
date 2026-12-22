@@ -124,6 +124,7 @@ def _run_review(args: argparse.Namespace) -> int:
             settings.max_findings, args.draft_repros,
         )
         findings, rejected = validate_findings(repo, changed_files, model_response.findings)
+        rejected = model_response.rejected + rejected
         context_bundle = build_context_bundle(
             repo, findings, changed_files=changed_files, max_chars=settings.max_context_chars
         )

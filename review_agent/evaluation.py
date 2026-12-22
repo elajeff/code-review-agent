@@ -155,6 +155,7 @@ def run_evaluation(
                 break
 
             accepted, rejected = validate_findings(repo, changed_files, response.findings)
+            rejected = response.rejected + rejected
             baseline_case = score_case(case, accepted)
             baseline_results.append(baseline_case)
 

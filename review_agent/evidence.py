@@ -82,7 +82,7 @@ def validate_findings(
             rejected.append(_reject(candidate, "Evidence excerpt does not match source near the cited line."))
             continue
         includes_cited_line = bool(cited_line) and cited_line in quote
-        # Very long generated lines cannot fit in the evidence field. For these only,
+        # The prompt asks for only part of a very long line. For these only,
         # accept a distinctive quote taken from that exact line.
         long_line_excerpt = (
             len(cited_line) > 450
