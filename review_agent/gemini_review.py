@@ -12,6 +12,10 @@ from .models import (
 )
 
 
+# Gemini's thinking tokens count against this limit, not only the JSON answer.
+MAX_OUTPUT_TOKENS = 32_768
+
+
 class ProviderRequestError(RuntimeError):
     """Actionable provider error without request contents or credentials."""
 
@@ -95,7 +99,6 @@ def _request_json(
     prompt: str,
     response_model: type[BaseModel],
     list_field: str,
-    max_output_tokens: int,
     stage: str,
 ) -> dict:
     """Return the parsed reply. The caller validates the items in list_field one at a time."""
@@ -120,8 +123,7 @@ def _request_json(
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 response_json_schema=response_model.model_json_schema(),
-                temperature=0.1,
-                max_output_tokens=max_output_tokens,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
             ),
         )
     except Exception as exc:
@@ -134,6 +136,9 @@ def _request_json(
                 # A cleanup failure should not hide the original API error/result.
                 pass
 
+    candidates = getattr(response, "candidates", None)
+    if candidates and candidates[0].finish_reason == types.FinishReason.MAX_TOKENS:
+        raise RuntimeError(f"Gemini {stage} response was cut off at the output token limit. Try a smaller diff.")
     response_text = getattr(response, "text", None)
     if not response_text:
         raise RuntimeError(f"Gemini returned an empty {stage} response. Try again or choose a supported model.")
@@ -174,7 +179,7 @@ def review_diff(
         "--- BEGIN UNTRUSTED GIT DIFF ---\n" + number_diff(diff_text) + "\n--- END UNTRUSTED GIT DIFF ---"
     )
     reply = _request_json(
-        api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, "findings", 8192, "review"
+        api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, "findings", "review"
     )
     response = ReviewResponse(summary=str(reply.get("summary") or ""))
     for item in reply["findings"]:
@@ -202,7 +207,7 @@ def review_candidates_with_context(
     )
     reply = _request_json(
         api_key, model, CONTEXT_REVIEW_PROMPT + "\n\n" + task,
-        ContextReviewResponse, "assessments", 4096, "context-check",
+        ContextReviewResponse, "assessments", "context-check",
     )
     result = ContextReviewResponse()
     for item in reply["assessments"]:
