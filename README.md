@@ -80,6 +80,7 @@ The tests run offline and don't use any Gemini quota.
 | `review_agent/git_diff.py` | Reads and parses a size-bounded Git diff |
 | `review_agent/source.py` | Reads committed source safely |
 | `review_agent/gemini_review.py` | The Gemini calls |
+| `review_agent/review_steps.py` | Runs the checks on a reply, for both `review` and `evaluate` |
 | `review_agent/evidence.py` | Checks findings and maps severity to review order |
 | `review_agent/context.py` | Gets limited related code |
 | `review_agent/evaluation.py` | Scores the labeled examples (`review_agent/data/evaluation_cases.json`) |

@@ -109,6 +109,27 @@ def test_evaluation_uses_validator_and_scores_fixture_without_api_call(tmp_path)
     assert result["model_requests"] == 2
 
 
+def test_evaluation_uses_the_configured_context_limit():
+    from review_agent.evaluation import run_evaluation
+    from review_agent.models import ReviewResponse
+
+    case = next(item for item in load_cases() if item["id"] == "withdrawal-comparison-reversed")
+    padding = "".join(f"\nstep_{number} = {number}" for number in range(100))
+    sent = []
+
+    def context_call(api_key, model, candidates, context_text):
+        sent.append(len(context_text))
+        return ContextReviewResponse()
+
+    run_evaluation(
+        "not-a-real-key", "test-model", [{**case, "after": case["after"] + padding}], 3,
+        review_call=lambda *args: ReviewResponse(findings=[candidate()]),
+        context_call=context_call, max_context_chars=500,
+    )
+
+    assert len(sent) == 1 and sent[0] <= 500
+
+
 def test_context_provider_failure_keeps_first_pass_candidate_and_marks_check_incomplete(tmp_path):
     from review_agent.evaluation import run_evaluation, write_evaluation
     from review_agent.models import ReviewResponse

@@ -13,11 +13,11 @@ import re
 import tempfile
 from typing import Any, Callable
 
-from .context import ContextBundle, build_context_bundle
-from .evidence import apply_context_assessments, validate_findings
+from .context import DEFAULT_CONTEXT_BUDGET
 from .git_diff import parse_diff
 from .gemini_review import review_candidates_with_context, review_diff
 from .models import ContextReviewResponse, ReviewResponse
+from .review_steps import check_response
 
 CASE_FILE = Path(__file__).resolve().parent / "data" / "evaluation_cases.json"
 
@@ -127,6 +127,7 @@ def run_evaluation(
     review_call: Callable[..., ReviewResponse] = review_diff,
     context_call: Callable[..., ContextReviewResponse] = review_candidates_with_context,
     use_context: bool = True,
+    max_context_chars: int = DEFAULT_CONTEXT_BUDGET,
 ) -> dict[str, Any]:
     """Run cases sequentially; on provider failure, retain completed work and stop."""
     results: list[dict[str, Any]] = []
@@ -154,55 +155,31 @@ def run_evaluation(
                 failure = {"case_id": str(case["id"]), "stage": "initial_review", "message": str(exc)}
                 break
 
-            accepted, rejected = validate_findings(repo, changed_files, response.findings)
-            rejected = response.rejected + rejected
-            baseline_case = score_case(case, accepted)
+            checked = check_response(
+                repo, changed_files, response, api_key, model, max_context_chars,
+                use_context=use_context, context_call=context_call,
+            )
+            baseline_case = score_case(case, checked.first_pass)
             baseline_results.append(baseline_case)
+            if checked.context_status in {"completed", "failed"}:
+                model_requests += 1
 
-            bundle = ContextBundle("", 0, 0, False, 0)
-            context_status = "disabled" if not use_context else "not_needed"
-            context_rejected = []
-            stop_after_case = False
-
-            if use_context and accepted:
-                bundle = build_context_bundle(repo, accepted, changed_files=changed_files)
-                if bundle.text:
-                    model_requests += 1
-                    try:
-                        context_candidates = [finding.context_candidate_payload() for finding in accepted]
-                        context_result = context_call(api_key, model, context_candidates, bundle.text)
-                        context_status = "completed"
-                        accepted, context_rejected = apply_context_assessments(
-                            accepted, context_result, context_text=bundle.text
-                        )
-                    except RuntimeError as exc:
-                        # Keep first-pass findings, make the incomplete check explicit, and
-                        # stop rather than issuing more requests after a likely quota error.
-                        context_status = "failed"
-                        context_requests_failed += 1
-                        failure = {"case_id": str(case["id"]), "stage": "context_check", "message": str(exc)}
-                        accepted = [finding.model_copy(update={
-                            "context_decision": "uncertain",
-                            "context_notes": "Context check failed; initial candidate retained, unverified.",
-                            "verification_status": "Context check failed; defect not proven",
-                        }) for finding in accepted]
-                        stop_after_case = True
-                else:
-                    context_status = "unavailable"
-
-            evaluated_case = score_case(case, accepted)
-            evaluated_case["context_status"] = context_status
+            evaluated_case = score_case(case, checked.findings)
+            evaluated_case["context_status"] = checked.context_status
             evaluated_case["one_pass_accepted_finding_count"] = baseline_case["accepted_finding_count"]
             evaluated_case["context_pass_removed_findings"] = max(
                 0, baseline_case["accepted_finding_count"] - evaluated_case["accepted_finding_count"]
             )
-            evaluated_case["context_chars"] = bundle.chars_used
-            evaluated_case["context_blocks"] = bundle.blocks_added
-            evaluated_case["rejected_candidate_count"] = len(rejected) + len(context_rejected)
-            evaluated_case["rejected_reasons"] = [item.reason for item in rejected + context_rejected]
+            evaluated_case["context_chars"] = checked.context.chars_used
+            evaluated_case["context_blocks"] = checked.context.blocks_added
+            evaluated_case["rejected_candidate_count"] = len(checked.rejected)
+            evaluated_case["rejected_reasons"] = [item.reason for item in checked.rejected]
             results.append(evaluated_case)
 
-            if stop_after_case:
+            if checked.context_status == "failed":
+                # Stop rather than issuing more requests after a likely quota error.
+                context_requests_failed += 1
+                failure = {"case_id": str(case["id"]), "stage": "context_check", "message": checked.context_error}
                 break
 
     complete = failure is None and len(results) == len(cases)
