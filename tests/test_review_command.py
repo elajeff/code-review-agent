@@ -122,3 +122,18 @@ def test_malformed_assessment_does_not_lose_the_others(review):
     assert [item["title"] for item in report["findings"]] == ["Second finding"]
     assert report["findings"][0]["context_decision"] == "uncertain"
     assert len(report["rejected_findings"]) == 1
+
+
+def test_reports_do_not_show_up_as_new_files(review, tmp_path):
+    review([finding()], assessment)
+
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True)
+    assert status.stdout == ""
+
+
+def test_an_existing_output_folder_is_left_alone(review, tmp_path):
+    (tmp_path / ".code-review-output").mkdir()
+
+    review([finding()], assessment)
+
+    assert not (tmp_path / ".code-review-output" / ".gitignore").exists()

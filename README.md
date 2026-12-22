@@ -46,7 +46,7 @@ Commit the changes you want reviewed first, because uncommitted edits aren't inc
 .\.venv\Scripts\python.exe -m review_agent.cli review --repo "C:\path\to\target-repo" --base main
 ```
 
-`--repo` can be any folder inside the project; the whole branch is reviewed either way. Reports go to `.code-review-output\review.md` and `.code-review-output\review.json` in the target repository. Use `--output` to choose another folder.
+`--repo` can be any folder inside the project; the whole branch is reviewed either way. Reports go to `.code-review-output\review.md` and `.code-review-output\review.json` in the target repository. Use `--output` to choose another folder. A report folder the tool creates has its own `.gitignore`, so the reports don't get committed by accident.
 
 Optional flags:
 
