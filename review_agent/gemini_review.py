@@ -14,6 +14,8 @@ from .models import (
 
 # Gemini's thinking tokens count against this limit, not only the JSON answer.
 MAX_OUTPUT_TOKENS = 32_768
+# Sent to Gemini as the deadline too, and a busy model can take minutes to answer.
+REQUEST_TIMEOUT_SECONDS = 300
 
 
 class ProviderRequestError(RuntimeError):
@@ -44,10 +46,11 @@ def _provider_error(stage: str, exc: Exception) -> ProviderRequestError:
         detail = "HTTP 401: authentication failed; check the API key"
     elif code == 403:
         detail = "HTTP 403: access denied; check model access and project permissions"
+    elif code in (408, 504) or "timeout" in type(exc).__name__.casefold():
+        minutes = REQUEST_TIMEOUT_SECONDS // 60
+        detail = f"timed out, the limit is {minutes} minutes; try again later or review a smaller diff"
     elif code is not None and code >= 500:
         detail = f"HTTP {code}: provider server error; try again later"
-    elif code == 408 or "timeout" in type(exc).__name__.casefold():
-        detail = "request timed out; check the connection and try again later"
     elif code is not None:
         detail = f"HTTP {code}: provider rejected the request; check the model and request settings"
     else:
@@ -113,7 +116,7 @@ def _request_json(
         # This is one attempt, including the initial request. With a free quota, hidden
         # SDK retries can waste time and issue repeated requests after a 429 response.
         http_options = types.HttpOptions(
-            timeout=90_000,
+            timeout=REQUEST_TIMEOUT_SECONDS * 1000,
             retry_options=types.HttpRetryOptions(attempts=1),
         )
         client = genai.Client(api_key=api_key, http_options=http_options)
