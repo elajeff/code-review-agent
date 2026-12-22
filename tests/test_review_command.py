@@ -30,17 +30,21 @@ def review(tmp_path, monkeypatch):
             cwd=tmp_path, check=True, capture_output=True,
         )
 
-    source = tmp_path / "wallet.py"
-    git("init", "-b", "main")
-    source.write_text("def withdraw(balance, amount):\n    return balance\n", encoding="utf-8")
-    git("add", ".")
-    git("commit", "-m", "base")
-    git("checkout", "-b", "feature")
-    source.write_text("def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8")
-    git("commit", "-am", "change")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
-    def run(findings, assess):
+    def run(findings, assess, path="wallet.py", top="", run_from="", setting=None):
+        source = tmp_path / path
+        source.parent.mkdir(exist_ok=True)
+        git("init", "-b", "main")
+        if setting:
+            git("config", *setting)
+        source.write_text(top + "def withdraw(balance, amount):\n    return balance\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-m", "base")
+        git("checkout", "-b", "feature")
+        source.write_text(top + "def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8")
+        git("commit", "-am", "change")
+
         def generate_content(model, contents, config):
             if "CANDIDATES (JSON):" not in contents:
                 return SimpleNamespace(text=json.dumps({"summary": "", "findings": findings}))
@@ -51,7 +55,7 @@ def review(tmp_path, monkeypatch):
             models=SimpleNamespace(generate_content=generate_content), close=lambda: None,
         )
         monkeypatch.setattr("google.genai.Client", lambda **kwargs: client)
-        assert cli.main(["review", "--repo", str(tmp_path)]) == 0
+        assert cli.main(["review", "--repo", str(tmp_path / run_from)]) == 0
         return json.loads((tmp_path / ".code-review-output" / "review.json").read_text(encoding="utf-8"))
 
     return run
@@ -61,10 +65,30 @@ def assessment(candidate, **overrides):
     data = {
         "finding_id": candidate["finding_id"], "decision": "uncertain",
         "reasoning": "The callers are not shown.",
-        "evidence_file": "wallet.py", "relevant_evidence": "return balance - amount",
+        "evidence_file": candidate["file"], "relevant_evidence": "return balance - amount",
     }
     data.update(overrides)
     return data
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"path": "my app/wallet.py"},
+        {"path": "build/wallet.py"},
+        {"path": "app/wallet.py", "run_from": "app"},
+        {"setting": ("color.ui", "always")},
+        {"setting": ("diff.noprefix", "true")},
+        {"top": "\n", "setting": ("diff.suppressBlankEmpty", "true")},
+    ],
+)
+def test_finding_is_kept_for_any_path_or_git_setting(review, case):
+    path = case.get("path", "wallet.py")
+    line = 2 + case.get("top", "").count("\n")
+
+    report = review([finding(file=path, line=line)], assessment, **case)
+
+    assert [(item["file"], item["line"]) for item in report["findings"]] == [(path, line)]
 
 
 def test_malformed_finding_does_not_lose_the_others(review):

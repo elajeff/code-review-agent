@@ -27,8 +27,6 @@ def _relative_parts(relative_path: str) -> tuple[str, ...] | None:
     parsed = PurePosixPath(normalized)
     if parsed.is_absolute() or parsed.suffix != ".py":
         return None
-    if any(part in EXCLUDED_DIRS for part in parts):
-        return None
     return parts
 
 

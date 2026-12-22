@@ -106,6 +106,24 @@ def _run_bounded_diff(repo: Path, command: list[str], max_chars: int) -> str:
         raise ValueError("Git diff timed out or could not be started.") from exc
 
 
+def find_repo_root(path: Path) -> Path:
+    """Return the top folder of the working tree that contains path."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Could not inspect the target Git repository.") from exc
+    if result.returncode != 0:
+        raise ValueError(f"{path} is not a Git working tree.")
+    return Path(result.stdout.strip())
+
+
 def get_python_diff(
     repo: Path,
     base_ref: str,
@@ -116,21 +134,11 @@ def get_python_diff(
     if not isinstance(max_chars, int) or max_chars < 1:
         raise ValueError("Diff character limit must be a positive integer.")
 
-    try:
-        check = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=repo,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("Could not inspect the target Git repository.") from exc
-    if check.returncode != 0 or check.stdout.strip() != "true":
-        raise ValueError(f"{repo} is not a Git working tree.")
-
+    repo = find_repo_root(repo)
+    # The parser expects Git's default format, so override settings that change it.
     command = [
-        "git", "diff", "--no-ext-diff", "--no-textconv", "--unified=3",
+        "git", "-c", "diff.suppressBlankEmpty=false", "diff", "--no-color",
+        "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff", "--no-textconv", "--unified=3",
         f"{base_ref}...HEAD", "--", "*.py",
     ]
     diff_text = _run_bounded_diff(repo, command, max_chars)
@@ -157,7 +165,8 @@ def with_new_line_numbers(diff_text: str) -> Iterator[tuple[int | None, str]]:
 
 def _new_path(header: str) -> str | None:
     """Read the path from a "+++" header; None means the file was deleted."""
-    path = header[4:]
+    # Git ends the header with a tab when the name contains a space.
+    path = header[4:].removesuffix("\t")
     if path.startswith('"'):
         try:
             # Git quotes special characters and UTF-8 bytes as C escapes.
