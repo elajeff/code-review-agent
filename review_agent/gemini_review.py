@@ -6,6 +6,7 @@ import json
 
 from pydantic import BaseModel, ValidationError
 
+from .git_diff import number_diff
 from .models import (
     CandidateFinding, ContextAssessment, ContextReviewResponse, RejectedFinding, ReviewResponse,
 )
@@ -57,9 +58,10 @@ subjective preferences, speculative risks without a concrete path, or issues cle
 code. Prefer no findings over weak findings. Return at most the requested number of strongest findings.
 
 For each finding:
-- line must be an added line in the new version of the diff.
-- evidence_excerpt must be copied verbatim from the current source near that line and include the
-  cited changed line, not only a neighboring line. For a line over 450 characters, quote at least 40
+- file must be the path shown after "File:" above the change.
+- line must be the number shown in front of an added (+) line.
+- evidence_excerpt must be copied verbatim from the code near that line, without the line number or
+  the +, and include the cited changed line, not only a neighboring line. For a line over 450 characters, quote at least 40
   consecutive characters from that exact line.
 - explain concrete preconditions, expected behavior, actual behavior, and user/system impact.
 - confidence is your estimate, not proof.
@@ -169,7 +171,7 @@ def review_diff(
         "Review this Python diff and return JSON matching the requested schema. "
         f"Return no more than {max_findings} findings. Draft simple pytest tests: "
         f"{'YES, for only the strongest testable findings' if draft_repros else 'NO; leave reproduction_test empty'}.\n\n"
-        "--- BEGIN UNTRUSTED GIT DIFF ---\n" + diff_text + "\n--- END UNTRUSTED GIT DIFF ---"
+        "--- BEGIN UNTRUSTED GIT DIFF ---\n" + number_diff(diff_text) + "\n--- END UNTRUSTED GIT DIFF ---"
     )
     reply = _request_json(
         api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, "findings", 8192, "review"

@@ -11,6 +11,7 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterator
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 DIFF_TIMEOUT_SECONDS = 30
@@ -136,10 +137,56 @@ def get_python_diff(
     return diff_text, parse_diff(diff_text)
 
 
+def with_new_line_numbers(diff_text: str) -> Iterator[tuple[int | None, str]]:
+    """Pair each diff line with its line number in the new file, or None if it has none."""
+    number: int | None = None
+    for line in diff_text.splitlines():
+        match = HUNK.match(line)
+        if match:
+            number = int(match.group(1))
+            yield None, line
+        elif line.startswith("diff --git "):
+            number = None
+            yield None, line
+        elif number is not None and line.startswith(("+", " ")):
+            yield number, line
+            number += 1
+        else:
+            yield None, line
+
+
+def _new_path(header: str) -> str | None:
+    """Read the path from a "+++" header; None means the file was deleted."""
+    path = header[4:]
+    if path.startswith('"'):
+        try:
+            # Git quotes special characters and UTF-8 bytes as C escapes.
+            path = ast.literal_eval("b" + path).decode("utf-8")
+        except (SyntaxError, ValueError, UnicodeError):
+            raise ValueError("Could not decode a quoted Git filename.")
+    if path == "/dev/null":
+        return None
+    if not path.startswith("b/"):
+        raise ValueError("Unsupported Git diff filename.")
+    return path[2:]
+
+
+def number_diff(diff_text: str) -> str:
+    """Show new-file line numbers and plain paths, so the model doesn't have to work them out."""
+    output: list[str] = []
+    for number, line in with_new_line_numbers(diff_text):
+        if number is not None:
+            line = f"{number:>4}: {line}"
+        elif line.startswith("+++ "):
+            path = _new_path(line)
+            line = f"File: {path}" if path else line
+        output.append(line)
+    return "\n".join(output)
+
+
 def parse_diff(diff_text: str) -> list[ChangedFile]:
     files: list[ChangedFile] = []
     current: ChangedFile | None = None
-    current_new_line: int | None = None
     current_diff: list[str] = []
 
     def finish() -> None:
@@ -150,43 +197,22 @@ def parse_diff(diff_text: str) -> list[ChangedFile]:
         current = None
         current_diff = []
 
-    for line in diff_text.splitlines():
+    for number, line in with_new_line_numbers(diff_text):
         if line.startswith("diff --git "):
             finish()
-            current_new_line = None
             continue
-        if line.startswith("+++ "):
-            path = line[4:]
-            if path.startswith('"'):
-                try:
-                    # Git quotes special characters and UTF-8 bytes as C escapes.
-                    path = ast.literal_eval("b" + path).decode("utf-8")
-                except (SyntaxError, ValueError, UnicodeError):
-                    raise ValueError("Could not decode a quoted Git filename.")
-            if path == "/dev/null":
+        # An added line starting with "++ " looks the same, but it has a number.
+        if number is None and line.startswith("+++ "):
+            path = _new_path(line)
+            if path is None:
                 continue
-            if not path.startswith("b/"):
-                raise ValueError("Unsupported Git diff filename.")
-            path = path[2:]
             current = ChangedFile(path=path, diff="")
             current_diff = [line]
             continue
         if current is None:
             continue
         current_diff.append(line)
-        match = HUNK.match(line)
-        if match:
-            current_new_line = int(match.group(1))
-            continue
-        if current_new_line is None or line.startswith("\\ No newline"):
-            continue
-        if line.startswith("+") and not line.startswith("+++"):
-            current.changed_lines.add(current_new_line)
-            current_new_line += 1
-        elif line.startswith("-") and not line.startswith("---"):
-            # Deleted lines do not have a location in the new file.
-            continue
-        elif line.startswith(" "):
-            current_new_line += 1
+        if number is not None and line.startswith("+"):
+            current.changed_lines.add(number)
     finish()
     return [item for item in files if item.changed_lines]
