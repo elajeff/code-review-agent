@@ -19,7 +19,7 @@ It reviews committed Python changes between a base Git ref and `HEAD`. Gemini su
 5. Make at most one batched context-check request. It uses the same model, so it isn't independent proof. If the request fails, the first-pass findings are kept and marked unverified.
 6. Write Markdown and JSON reports.
 
-Context is capped at 12,000 characters by default and scans at most 250 tracked Python files. Set `REVIEW_MAX_CONTEXT_CHARS` in `.env` to a value between 1,000 and 30,000 to change that. The Git diff is capped at 40,000 characters by default; set `REVIEW_MAX_DIFF_CHARS` to a value between 5,000 and 100,000 to change it. A diff over the limit is stopped while Git's output is being read and rejected, not split into chunks. Related code can still be missed when it is far from the change or the context budget runs out.
+Context is capped at 12,000 characters by default. Call sites and tests come from tracked Python files that mention the changed function, at most 250 source files and 250 test files. Set `REVIEW_MAX_CONTEXT_CHARS` in `.env` to a value between 1,000 and 30,000 to change that. The Git diff is capped at 40,000 characters by default; set `REVIEW_MAX_DIFF_CHARS` to a value between 5,000 and 100,000 to change it. A diff over the limit is stopped while Git's output is being read and rejected, not split into chunks. Related code can still be missed when it is far from the change or the context budget runs out.
 
 ## Setup
 
@@ -91,7 +91,7 @@ The tests run offline and don't use any Gemini quota.
 ## Limitations
 
 - P1, P2 and P3 come from the model's own severity estimate. They aren't the probability that a finding is right. Severity and evidence status are reported separately.
-- Context lookup understands Python syntax, but it only scans a limited number of tracked Python files and picks up at most a few call examples and tests. It can't reliably find every dynamic call, external service or cross-language dependency. The same model does the context check, so it isn't an independent judge.
+- Context lookup understands Python syntax, but it only reads files that mention the changed function by name and picks up at most a few call examples and tests. It can't reliably find every dynamic call, external service or cross-language dependency. The same model does the context check, so it isn't an independent judge.
 - Large changes aren't split up. A diff over `REVIEW_MAX_DIFF_CHARS` is rejected rather than sent to Gemini, so narrow the review or raise the limit carefully.
 - Repository tests run project code. Generated reproduction tests are drafts and are never run automatically.
 - A finding is something to look at, not a verdict. An empty report doesn't mean the code has no bugs.
