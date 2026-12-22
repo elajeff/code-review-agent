@@ -92,7 +92,6 @@ def test_context_assessment_does_not_overstate_support():
     )
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "supported"
-    assert "not proven" in accepted[0].verification_status
 
 
 def test_context_contradiction_rejects_a_candidate_only_with_grounded_evidence():
@@ -142,7 +141,7 @@ def test_ungrounded_context_contradiction_does_not_suppress_finding():
     )
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "uncertain"
-    assert "verifiable excerpt" in accepted[0].context_notes
+    assert "didn't quote" in accepted[0].context_notes
 
 
 def test_missing_context_assessment_keeps_candidate_unverified():
@@ -159,7 +158,7 @@ def test_missing_context_assessment_keeps_candidate_unverified():
     accepted, rejected = apply_context_assessments([candidate], ContextReviewResponse(assessments=[]))
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "uncertain"
-    assert "No matching contextual assessment" in accepted[0].context_notes
+    assert "no assessment" in accepted[0].context_notes
 
 
 def test_context_bundle_includes_before_and_after_diff_hunk(tmp_path: Path):

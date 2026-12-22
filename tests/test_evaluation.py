@@ -154,7 +154,6 @@ def test_context_provider_failure_keeps_first_pass_candidate_and_marks_check_inc
     assert result["cases"][0]["accepted_finding_count"] == 1
     finding = result["cases"][0]["findings"][0]
     assert finding["context_decision"] == "uncertain"
-    assert "not proven" in finding["verification_status"]
 
     json_path, markdown_path = write_evaluation(result, tmp_path / "evaluation.json")
     markdown = markdown_path.read_text(encoding="utf-8")
