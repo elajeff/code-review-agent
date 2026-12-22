@@ -8,14 +8,13 @@ import sys
 from pathlib import Path
 
 from .checks import run_pytest_once
-from .context import build_context_bundle
 from .config import load_settings
-from .evidence import apply_context_assessments, validate_findings
 from .evaluation import load_cases, run_evaluation, write_evaluation
-from .gemini_review import review_candidates_with_context, review_diff
+from .gemini_review import review_diff
 from .git_diff import get_python_diff
 from .models import CheckResult, ReviewReport
 from .report import write_report
+from .review_steps import check_response
 
 EVIDENCE_POLICY = {
     "Rejected": "Invalid path/line, evidence that does not match the source or cited changed line, duplicate candidate, or insufficiently concrete expected-versus-actual behavior.",
@@ -70,6 +69,7 @@ def _run_evaluation(args: argparse.Namespace) -> int:
             cases,
             settings.max_findings,
             use_context=not args.no_context,
+            max_context_chars=settings.max_context_chars,
         )
         output = Path(args.output).expanduser()
         if not output.is_absolute():
@@ -123,11 +123,11 @@ def _run_review(args: argparse.Namespace) -> int:
             settings.gemini_api_key, settings.gemini_model, diff_text,
             settings.max_findings, args.draft_repros,
         )
-        findings, rejected = validate_findings(repo, changed_files, model_response.findings)
-        rejected = model_response.rejected + rejected
-        context_bundle = build_context_bundle(
-            repo, findings, changed_files=changed_files, max_chars=settings.max_context_chars
+        checked = check_response(
+            repo, changed_files, model_response,
+            settings.gemini_api_key, settings.gemini_model, settings.max_context_chars,
         )
+        findings, context_bundle = checked.findings, checked.context
         if context_bundle.text:
             budget_note = (
                 "Some source was omitted due to a configured limit."
@@ -143,43 +143,20 @@ def _run_review(args: argparse.Namespace) -> int:
         else:
             context_summary = "No contextual source was available; findings remain unverified candidates."
 
-        if not findings:
+        if checked.context_status == "not_needed":
             context_summary = "No candidate passed the initial deterministic checks, so no contextual model request was made."
 
-        if findings and context_bundle.text:
+        if context_bundle.text:
             print(
                 f"Context check: {context_bundle.blocks_added} bounded source block(s), "
                 f"{context_bundle.chars_used:,} characters from up to {context_bundle.files_scanned} Python files scanned."
             )
-            context_candidates = [finding.context_candidate_payload() for finding in findings]
-            try:
-                context_response = review_candidates_with_context(
-                    settings.gemini_api_key, settings.gemini_model, context_candidates, context_bundle.text,
-                )
-                findings, context_rejected = apply_context_assessments(
-                    findings, context_response, context_text=context_bundle.text
-                )
-                rejected.extend(context_rejected)
-            except RuntimeError as exc:
-                # Preserve first-pass candidates if the optional context request fails.
-                print(f"Warning: context check unavailable: {exc}; retaining unverified candidates.", file=sys.stderr)
-                context_summary += f" The contextual model request failed ({exc}); static candidates were retained as unverified."
-                findings = [
-                    finding.model_copy(update={
-                        "context_decision": "uncertain",
-                        "context_notes": "Context request failed; first-pass candidate remains unverified.",
-                        "verification_status": "Context request failed; defect not proven",
-                    })
-                    for finding in findings
-                ]
-        elif findings:
-            findings = [
-                finding.model_copy(update={
-                    "context_decision": "uncertain",
-                    "context_notes": "No additional context could be retrieved within the current policy; static candidate remains unverified.",
-                })
-                for finding in findings
-            ]
+        if checked.context_status == "failed":
+            print(
+                f"Warning: context check unavailable: {checked.context_error}; retaining unverified candidates.",
+                file=sys.stderr,
+            )
+            context_summary += f" The contextual model request failed ({checked.context_error}); static candidates were retained as unverified."
 
         checks = CheckResult(note="Not run. Use --run-tests to execute pytest once after explicit confirmation.")
         if args.run_tests:
@@ -200,7 +177,7 @@ def _run_review(args: argparse.Namespace) -> int:
             model=settings.gemini_model,
             summary=model_response.summary,
             findings=findings,
-            rejected_findings=rejected,
+            rejected_findings=checked.rejected,
             repository_checks=checks,
             evidence_policy=EVIDENCE_POLICY,
             limitations=LIMITATIONS,
@@ -208,7 +185,7 @@ def _run_review(args: argparse.Namespace) -> int:
         )
         json_path, md_path = write_report(report, output_dir, draft_repros=args.draft_repros)
         print(f"\nAccepted candidates: {len(findings)}")
-        print(f"Rejected by evidence filters: {len(rejected)}")
+        print(f"Rejected by evidence filters: {len(checked.rejected)}")
         for finding in findings:
             print(
                 f"{finding.priority} {finding.file}:{finding.line} {finding.title} "
