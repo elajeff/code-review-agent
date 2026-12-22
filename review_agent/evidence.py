@@ -74,11 +74,11 @@ def validate_findings(
             rejected.append(_reject(candidate, "Line number is outside the current file."))
             continue
 
-        quote = _normalize(candidate.evidence_excerpt)
         cited_line = _normalize(lines[candidate.line - 1])
-        nearby_lines = lines[max(0, candidate.line - 5):min(len(lines), candidate.line + 4)]
-        nearby = _normalize("\n".join(nearby_lines))
-        if not quote or quote not in nearby:
+        reach = max(4, len(candidate.evidence_excerpt.splitlines()))
+        nearby_lines = lines[max(0, candidate.line - 1 - reach):candidate.line + reach]
+        quote = _find_quote(candidate.evidence_excerpt, _normalize("\n".join(nearby_lines)))
+        if not quote:
             rejected.append(_reject(candidate, "Evidence excerpt does not match source near the cited line."))
             continue
         includes_cited_line = bool(cited_line) and cited_line in quote
@@ -138,7 +138,18 @@ def _has_concrete_behavior(preconditions: str, expected: str, actual: str) -> bo
     return len({value.casefold() for value in values}) == 3
 
 
-def _normalize_context_text(text: str) -> str:
+def _find_quote(quote: str, text: str) -> str:
+    """Return the normalized quote if the text contains it, or an empty string.
+
+    The plain quote goes first, because code can start with "-" or "1:" too.
+    """
+    for option in (_normalize(quote), _normalize_displayed_code(quote)):
+        if option and option in text:
+            return option
+    return ""
+
+
+def _normalize_displayed_code(text: str) -> str:
     """Remove display line numbers and diff markers before checking quoted evidence."""
     cleaned: list[str] = []
     for line in text.splitlines():
@@ -169,11 +180,8 @@ def _context_for_file(context_text: str, evidence_file: str) -> str:
 
 
 def _context_quote_is_present(quote: str, context_text: str, evidence_file: str) -> bool:
-    normalized_quote = _normalize(quote)
     file_context = _context_for_file(context_text, evidence_file)
-    if not normalized_quote or not file_context:
-        return False
-    return normalized_quote in _normalize_context_text(file_context)
+    return bool(_find_quote(quote, _normalize_displayed_code(file_context)))
 
 
 def apply_context_assessments(

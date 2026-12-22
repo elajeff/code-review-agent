@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from review_agent.git_diff import get_python_diff, parse_diff
+from review_agent.git_diff import get_python_diff, number_diff, parse_diff
 from review_agent.models import CandidateFinding
 from review_agent.evidence import assign_priority, validate_findings
 
@@ -44,6 +44,30 @@ index 111..222 100644
     assert len(files) == 1
     assert files[0].path == "src/wallet.py"
     assert files[0].changed_lines == {2, 3}
+
+
+def test_numbered_diff_matches_the_lines_of_the_new_file():
+    diff = (
+        'diff --git "a/\\316\\261.py" "b/\\316\\261.py"\n'
+        '--- "a/\\316\\261.py"\n'
+        '+++ "b/\\316\\261.py"\n'
+        "@@ -8,2 +8,4 @@\n"
+        " SAMPLE = '''\n"
+        "-old\n"
+        "++++ b/wallet.py\n"
+        "+'''\n"
+        "+value = 1\n"
+    )
+    assert number_diff(diff).splitlines()[2:] == [
+        "File: α.py",
+        "@@ -8,2 +8,4 @@",
+        "   8:  SAMPLE = '''",
+        "-old",
+        "   9: ++++ b/wallet.py",
+        "  10: +'''",
+        "  11: +value = 1",
+    ]
+    assert parse_diff(diff)[0].changed_lines == {9, 10, 11}
 
 
 def test_diff_parser_ignores_deleted_only_files():
@@ -102,6 +126,40 @@ def test_l1_rejects_weak_or_unlocated_findings(repo, overrides, reason):
     assert accepted == []
     assert len(rejected) == 1
     assert reason in rejected[0].reason
+
+
+@pytest.mark.parametrize(
+    ("line", "excerpt"),
+    [
+        (9, "   9: +    return total"),
+        (9, "+    return total"),
+        (7, "- discount"),
+        (9, "".join(f"{number:>4}: +{text}\n" for number, text in enumerate([
+            "def total(price, tax, discount):", "    if price < 0:", "        raise ValueError(price)",
+            "    total = (", "        price", "        + tax", "        - discount", "    )", "    return total",
+        ], start=1))),
+    ],
+)
+def test_evidence_can_be_copied_as_the_diff_shows_it(tmp_path, line, excerpt):
+    from review_agent.git_diff import ChangedFile
+
+    (tmp_path / "bill.py").write_text(
+        "def total(price, tax, discount):\n"
+        "    if price < 0:\n"
+        "        raise ValueError(price)\n"
+        "    total = (\n"
+        "        price\n"
+        "        + tax\n"
+        "        - discount\n"
+        "    )\n"
+        "    return total\n",
+        encoding="utf-8",
+    )
+    changed = ChangedFile(path="bill.py", diff="", changed_lines=set(range(1, 10)))
+    accepted, rejected = validate_findings(
+        tmp_path, [changed], [candidate(file="bill.py", line=line, evidence_excerpt=excerpt)]
+    )
+    assert len(accepted) == 1, rejected
 
 
 def test_priority_maps_severity_without_additive_confidence_score():

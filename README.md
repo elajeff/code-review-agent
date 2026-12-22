@@ -13,7 +13,7 @@ It reviews committed Python changes between a base Git ref and `HEAD`. Gemini su
 ## How a review works
 
 1. Read the Python diff for `base...HEAD`.
-2. Ask Gemini for concrete potential defects.
+2. Send the diff to Gemini with line numbers added, and ask for concrete potential defects.
 3. Check that each finding points to a changed line and that its quoted evidence matches the source.
 4. For the findings that pass, gather context: the diff hunk, the enclosing function or class, imports, up to three direct call sites and up to two matching tests.
 5. Make at most one batched context-check request. It uses the same model, so it isn't independent proof. If the request fails, the first-pass findings are kept and marked unverified.
