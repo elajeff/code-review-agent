@@ -52,7 +52,7 @@ def _normal(text: str) -> str:
 
 
 def finding_matches_label(finding, case: dict[str, Any]) -> bool:
-    """Apply simple human-written labels; this is not an independent judge."""
+    """Apply simple human-written labels."""
     if finding.line != int(case["expected_line"]):
         return False
     if finding.category not in case.get("expected_categories", []):
@@ -113,10 +113,7 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         "clean_case_false_positive_rate": clean_fp_cases / len(clean) if clean else None,
         "candidate_precision": true_positive_findings / precision_denominator if precision_denominator else None,
         "bug_case_recall": true_positive_cases / len(bugs) if bugs else None,
-        "interpretation": (
-            "Small development benchmark only. Metrics depend on the human-written labels and simple matcher; "
-            "manually inspect findings. These results do not establish general review accuracy."
-        ),
+        "interpretation": "Small set scored by a simple label matcher, so read the findings as well.",
     }
 
 
@@ -239,7 +236,7 @@ def write_evaluation(result: dict[str, Any], output_path: Path) -> tuple[Path, P
         f"- **Context-pass precision:** {_format_percent(metrics['candidate_precision'])}",
         f"- **One-pass clean-case false-positive rate:** {_format_percent(result.get('baseline_metrics', {}).get('clean_case_false_positive_rate'))}",
         f"- **Context-pass clean-case false-positive rate:** {_format_percent(metrics['clean_case_false_positive_rate'])}",
-        "", "Both measurements use the same initial model findings. The context pass is optional and is not independent proof.",
+        "", "Both measurements use the same first-pass findings.",
     ]
 
     failure = result.get("failure")
@@ -276,14 +273,6 @@ def write_evaluation(result: dict[str, Any], output_path: Path) -> tuple[Path, P
             lines.append(f"- Rejected candidate: {reason}")
         lines.append("")
 
-    lines.extend([
-        "## Limitations", "",
-        "- This is a small, human-labeled development fixture set, not a general accuracy benchmark.",
-        "- Label matching is deliberately simple; inspect the findings and labels manually.",
-        "- If the provider fails, the report is marked incomplete and saved with results from completed cases.",
-        "- Each provider request is attempted once; retrying an evaluation is a user decision after checking quota/status.",
-        "- The context pass uses the same model; agreement is not independent proof.",
-    ])
     markdown_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output_path, markdown_path
 

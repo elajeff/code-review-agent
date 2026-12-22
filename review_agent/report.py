@@ -33,16 +33,17 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
         report.context_summary or "No context retrieval summary was recorded.", "",
         f"## Findings ({len(report.findings)})", "",
     ]
-    if not report.findings:
-        lines.append("No findings passed the deterministic evidence checks. This does not prove the change is bug-free.")
+    if report.findings:
+        lines.extend(["Gemini suggested these and they passed the source checks. Confirm each one before acting on it.", ""])
+    else:
+        lines.append("No findings passed the checks. That doesn't mean the change has no bugs.")
     for index, finding in enumerate(report.findings, 1):
         lines.extend([
             f"### {index}. [{finding.priority}] {finding.title}", "",
             f"- **Location:** `{finding.file}:{finding.line}`",
-            f"- **Model-estimated severity:** {finding.severity} · **Review order:** {finding.priority} · **Category:** {finding.category}",
-            f"- **Static evidence:** {finding.verification_level} — {finding.verification_status}",
-            f"- **Context assessment:** {finding.context_decision} — {finding.context_notes}",
-            f"- **Model confidence:** {finding.confidence:.0%} (self-estimate, not proof; not used as a calibrated probability)", "",
+            f"- **Severity:** {finding.severity} · **Review order:** {finding.priority} · **Category:** {finding.category}",
+            f"- **Context check:** {finding.context_decision} — {finding.context_notes}",
+            f"- **Model confidence:** {finding.confidence:.0%} (Gemini's own estimate)", "",
             finding.explanation, "", f"**When it occurs:** {finding.preconditions}",
             f"**Expected:** {finding.expected_behavior}", f"**Actual:** {finding.actual_behavior}",
             "", "Evidence excerpt:", "", "```python", finding.evidence_excerpt, "```", "",
@@ -63,12 +64,7 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
                   f"- **Duration:** {report.repository_checks.duration_seconds:.2f}s", f"- **Note:** {report.repository_checks.note}", ""])
     if report.repository_checks.output_excerpt:
         lines.extend(["```text", report.repository_checks.output_excerpt, "```", ""])
-    lines.extend(["## Evidence policy", ""])
-    for level, meaning in report.evidence_policy.items():
-        lines.append(f"- **{level}:** {meaning}")
-    lines.extend(["", "## Limitations", ""])
-    lines.extend([f"- {item}" for item in report.limitations])
-    lines.extend(["", "## Rejected candidates", ""])
+    lines.extend(["## Rejected candidates", ""])
     if report.rejected_findings:
         for rejected in report.rejected_findings:
             lines.append(f"- `{rejected.file}:{rejected.line or '?'}` **{rejected.title}** — {rejected.reason}")

@@ -97,9 +97,7 @@ class AcceptedFinding(BaseModel):
     confidence: float
     priority: Priority
     context_decision: Literal["supported", "contradicted", "uncertain", "not_run"] = "not_run"
-    context_notes: str = "Context review not run; static candidate only."
-    verification_level: Literal["L1_STATIC"] = "L1_STATIC"
-    verification_status: str = "Candidate only; deterministic checks passed, defect not proven"
+    context_notes: str = "Not run."
     reproduction_hint: str = ""
     reproduction_test: str = ""
 
@@ -123,7 +121,7 @@ class CheckResult(BaseModel):
 
 
 class ReviewReport(BaseModel):
-    schema_version: int = 1
+    schema_version: int = 2
     repository: str
     base_ref: str
     created_at: str
@@ -132,6 +130,4 @@ class ReviewReport(BaseModel):
     findings: list[AcceptedFinding]
     rejected_findings: list[RejectedFinding]
     repository_checks: CheckResult
-    evidence_policy: dict[str, str]
-    limitations: list[str]
     context_summary: str = ""

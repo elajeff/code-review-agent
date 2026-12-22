@@ -103,8 +103,6 @@ def changed_file():
 def test_l1_accepts_finding_with_changed_line_and_matching_evidence(repo):
     accepted, rejected = validate_findings(repo, [changed_file()], [candidate()])
     assert len(accepted) == 1
-    assert accepted[0].verification_level == "L1_STATIC"
-    assert "not proven" in accepted[0].verification_status
     assert rejected == []
 
 

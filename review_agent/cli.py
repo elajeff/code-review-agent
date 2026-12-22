@@ -16,28 +16,6 @@ from .models import CheckResult, ReviewReport
 from .report import write_report
 from .review_steps import check_response
 
-EVIDENCE_POLICY = {
-    "Rejected": "Invalid path/line, evidence that does not match the source or cited changed line, duplicate candidate, or insufficiently concrete expected-versus-actual behavior.",
-    "Static candidate": "Changed-line and source checks pass and a concrete failure scenario is supplied. This is plausible, not proven.",
-    "Context checked": "A bounded second pass inspects the diff hunk, enclosing scope, imports, up to three call sites and up to two matching tests. Any suppressing contradiction must cite a specific context file and quote text present in that file's supplied block.",
-    "Context limitation": "The second pass uses the same model; a supported finding is still a candidate, not a confirmed defect.",
-    "Existing suite": "Run only after explicit confirmation. A pass does not prove a finding false; a failure is not automatically attributable to a candidate.",
-    "Reproduction": "Generated tests are drafts and are never executed automatically. Inspect them and run only in an appropriate isolated environment.",
-    "Review order": "P1/P2/P3 maps directly from model-estimated severity (critical/high, medium, low); severity and evidence strength remain separate.",
-}
-
-LIMITATIONS = [
-    "This version reviews Python diffs and prioritizes issues on added/changed lines.",
-    "Context expansion is deterministic and bounded: enclosing scopes first, then up to three caller examples and two matching tests. It stops looking for more callers once that limit is reached.",
-    "The contextual pass uses the same model and is not an independent oracle. 'Supported' means no clear contradiction was found, not that the bug is proven.",
-    "Severity is model-estimated. Review order is not a calibrated probability of correctness or impact.",
-    "Repository tests are never executed by default. Running a project's tests executes its code; only do this for repositories you trust.",
-    "Generated reproduction tests are drafts and are not sandboxed. Inspect them before running; never run them against untrusted code or with secrets exposed.",
-    "Oversized diffs are rejected instead of being split into chunks. Narrow the comparison or raise REVIEW_MAX_DIFF_CHARS cautiously.",
-    "An empty report does not prove the change is bug-free. Reviewers can miss defects, especially across languages or complex runtime behavior.",
-]
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="code-review-agent", description="Evidence-based review of a Python Git diff.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -98,7 +76,6 @@ def _run_evaluation(args: argparse.Namespace) -> int:
             if result.get("unprocessed_case_ids"):
                 print("Not run: " + ", ".join(result["unprocessed_case_ids"]), file=sys.stderr)
         print(f"Reports saved to:\n  {md_path}\n  {json_path}")
-        print("Small labeled samples are sanity checks, not claims of general accuracy.")
         return 0 if result["complete"] else 1
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -143,7 +120,7 @@ def _run_review(args: argparse.Namespace) -> int:
                 f"Budget: {settings.max_context_chars:,} characters. {budget_note}"
             )
         else:
-            context_summary = "No contextual source was available; findings remain unverified candidates."
+            context_summary = "No related code was available."
 
         if checked.context_status == "not_needed":
             context_summary = "No candidate passed the initial deterministic checks, so no contextual model request was made."
@@ -155,10 +132,10 @@ def _run_review(args: argparse.Namespace) -> int:
             )
         if checked.context_status == "failed":
             print(
-                f"Warning: context check unavailable: {checked.context_error}; retaining unverified candidates.",
+                f"Warning: context check unavailable: {checked.context_error}; keeping the first-pass findings.",
                 file=sys.stderr,
             )
-            context_summary += f" The contextual model request failed ({checked.context_error}); static candidates were retained as unverified."
+            context_summary += f" The contextual model request failed ({checked.context_error}); the first-pass findings were kept."
 
         checks = CheckResult(note="Not run. Use --run-tests to execute pytest once after explicit confirmation.")
         if args.run_tests:
@@ -181,8 +158,6 @@ def _run_review(args: argparse.Namespace) -> int:
             findings=findings,
             rejected_findings=checked.rejected,
             repository_checks=checks,
-            evidence_policy=EVIDENCE_POLICY,
-            limitations=LIMITATIONS,
             context_summary=context_summary,
         )
         json_path, md_path = write_report(report, output_dir, draft_repros=args.draft_repros)
@@ -191,7 +166,7 @@ def _run_review(args: argparse.Namespace) -> int:
         for finding in findings:
             print(
                 f"{finding.priority} {finding.file}:{finding.line} {finding.title} "
-                f"(context: {finding.context_decision}; not confirmed)"
+                f"(context: {finding.context_decision})"
             )
         print(f"\nReports written to:\n  {md_path}\n  {json_path}")
         if args.draft_repros:

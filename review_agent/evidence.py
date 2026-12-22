@@ -119,9 +119,6 @@ def validate_findings(
             confidence=candidate.confidence,
             priority=assign_priority(candidate),
             context_decision="not_run",
-            context_notes="Context review not run yet; static candidate only.",
-            verification_level="L1_STATIC",
-            verification_status="Candidate only; deterministic source checks passed, defect not proven",
             reproduction_hint=candidate.reproduction_hint.strip(),
             reproduction_test=candidate.reproduction_test.strip(),
         ))
@@ -191,8 +188,7 @@ def apply_context_assessments(
 ) -> tuple[list[AcceptedFinding], list[RejectedFinding]]:
     """Apply contextual assessments only when their quoted evidence is grounded.
 
-    The same model can offer a useful challenge to a finding, but it is not an
-    independent oracle. An ungrounded contradiction must not suppress a candidate.
+    An ungrounded contradiction must not suppress a candidate.
     """
     by_id = {item.finding_id: item for item in assessments.assessments}
     accepted: list[AcceptedFinding] = []
@@ -203,8 +199,7 @@ def apply_context_assessments(
         if assessment is None:
             accepted.append(finding.model_copy(update={
                 "context_decision": "uncertain",
-                "context_notes": "No matching contextual assessment was returned; finding remains an unverified candidate.",
-                "verification_status": "Context assessment missing; candidate not proven",
+                "context_notes": "Gemini returned no assessment for this finding.",
             }))
             continue
 
@@ -213,8 +208,7 @@ def apply_context_assessments(
         ):
             accepted.append(finding.model_copy(update={
                 "context_decision": "uncertain",
-                "context_notes": "Context assessment did not provide a verifiable excerpt from the supplied context; candidate retained.",
-                "verification_status": "Context evidence could not be verified; candidate not proven",
+                "context_notes": "The assessment didn't quote the supplied context, so it was ignored.",
             }))
             continue
 
@@ -227,17 +221,13 @@ def apply_context_assessments(
             ))
             continue
 
+        note = assessment.reasoning
         if assessment.decision == "supported":
-            note = "The context pass found no clear contradiction; this remains an unproven candidate."
-            status = "Context checked; defect not proven"
-        else:
-            note = assessment.reasoning
-            status = "Context remains ambiguous; candidate is unverified"
+            note = "No contradiction found in the related code."
 
         accepted.append(finding.model_copy(update={
             "context_decision": assessment.decision,
             "context_notes": note,
-            "verification_status": status,
         }))
 
     return accepted, rejected

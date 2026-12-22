@@ -8,7 +8,7 @@ This is an unfinished learning project. Larger evaluations are limited by the qu
 
 ## What it does
 
-It reviews committed Python changes between a base Git ref and `HEAD`. Gemini suggests possible defects, local checks confirm the line numbers and the quoted code, and a limited look at related code can follow before the report is written. The aim is findings you can read and check, not proof that a change is bug-free.
+It reviews committed Python changes between a base Git ref and `HEAD`. Gemini suggests possible defects, local checks confirm the line numbers and the quoted code, and a limited look at related code can follow before the report is written.
 
 ## How a review works
 
@@ -16,7 +16,7 @@ It reviews committed Python changes between a base Git ref and `HEAD`. Gemini su
 2. Send the diff to Gemini with line numbers added, and ask for concrete potential defects.
 3. Check that each finding points to a changed line and that its quoted evidence matches the source.
 4. For the findings that pass, gather context: the diff hunk, the enclosing function or class, imports, up to three direct call sites and up to two matching tests.
-5. Make at most one batched context-check request. It uses the same model, so it isn't independent proof. If the request fails, the first-pass findings are kept and marked unverified.
+5. Make at most one batched context-check request. If the request fails, the first-pass findings are kept and marked uncertain.
 6. Write Markdown and JSON reports.
 
 Context is capped at 12,000 characters by default. Call sites and tests come from tracked Python files that mention the changed function, at most 250 source files and 250 test files. Set `REVIEW_MAX_CONTEXT_CHARS` in `.env` to a value between 1,000 and 30,000 to change that. The Git diff is capped at 40,000 characters by default; set `REVIEW_MAX_DIFF_CHARS` to a value between 5,000 and 100,000 to change it. A diff over the limit is stopped while Git's output is being read and rejected, not split into chunks. Related code can still be missed when it is far from the change or the context budget runs out.
@@ -63,7 +63,7 @@ Ten small, labeled Python diffs are included. Run some of them with:
 
 Add `--no-context` to use one model request per case and skip the context pass. Without it, each case uses one first request and can use one more batched context request. Automatic SDK retries are turned off so they don't quietly use up more quota. If a request fails, the cases that finished are kept and the report is marked incomplete. Reports go to `.code-review-output\evaluation.md` and `.code-review-output\evaluation.json`.
 
-The examples are a small synthetic set with a simple label matcher. They are useful for comparing changes to the tool, not for claiming it is accurate in general, so read the findings and labels yourself.
+The examples are a small synthetic set with a simple label matcher. They are useful for comparing changes to the tool.
 
 ## Tests
 
@@ -91,7 +91,7 @@ The tests run offline and don't use any Gemini quota.
 
 ## Limitations
 
-- P1, P2 and P3 come from the model's own severity estimate. They aren't the probability that a finding is right. Severity and evidence status are reported separately.
+- P1, P2 and P3 come from the model's own severity estimate. They aren't the probability that a finding is right.
 - Context lookup understands Python syntax, but it only reads files that mention the changed function by name and picks up at most a few call examples and tests. It can't reliably find every dynamic call, external service or cross-language dependency. The same model does the context check, so it isn't an independent judge.
 - Large changes aren't split up. A diff over `REVIEW_MAX_DIFF_CHARS` is rejected rather than sent to Gemini, so narrow the review or raise the limit carefully.
 - Repository tests run project code. Generated reproduction tests are drafts and are never run automatically.

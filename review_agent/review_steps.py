@@ -51,7 +51,7 @@ def check_response(
     if not checked.context.text:
         checked.context_status = "unavailable"
         checked.findings = _mark_unverified(first_pass, {
-            "context_notes": "No additional context could be retrieved within the current policy; static candidate remains unverified.",
+            "context_notes": "No related code could be collected.",
         })
         return checked
 
@@ -63,8 +63,7 @@ def check_response(
         checked.context_status = "failed"
         checked.context_error = str(exc)
         checked.findings = _mark_unverified(first_pass, {
-            "context_notes": "Context request failed; first-pass candidate remains unverified.",
-            "verification_status": "Context request failed; defect not proven",
+            "context_notes": "The context request failed.",
         })
         return checked
 

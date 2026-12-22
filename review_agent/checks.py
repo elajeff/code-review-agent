@@ -60,9 +60,7 @@ def run_pytest_once(repo: Path, timeout_seconds: int = 120) -> CheckResult:
         exit_code=result.returncode,
         duration_seconds=round(time.monotonic() - started, 2),
         output_excerpt=_tail(combined),
-        note=("Suite passed. This does not prove or disprove an individual finding."
-              if result.returncode == 0 else
-              "Suite failed. A failure is not automatically attributable to any individual finding."),
+        note="Suite passed." if result.returncode == 0 else "Suite failed.",
     )
 
 
