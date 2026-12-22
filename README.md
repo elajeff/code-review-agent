@@ -40,7 +40,7 @@ The reviewed diff and the selected source context are sent to Gemini, so only us
 
 ## Running a review
 
-Commit the changes you want reviewed first, because uncommitted edits aren't included. This version reviews findings on added lines and skips changes that only delete code.
+Commit the changes you want reviewed first, because uncommitted edits aren't included. A review can take a few minutes, and each Gemini request times out after 5 minutes. This version reviews findings on added lines and skips changes that only delete code.
 
 ```powershell
 .\.venv\Scripts\python.exe -m review_agent.cli review --repo "C:\path\to\target-repo" --base main

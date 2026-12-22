@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from google.genai import types
 
-from review_agent.gemini_review import review_diff
+from review_agent.gemini_review import _provider_error, review_diff
 
 
 def test_cut_off_answer_is_reported(monkeypatch):
@@ -18,3 +18,10 @@ def test_cut_off_answer_is_reported(monkeypatch):
 
     with pytest.raises(RuntimeError, match="cut off"):
         review_diff("test-key", "test-model", "", 8, False)
+
+
+def test_server_deadline_is_reported_as_a_timeout():
+    class ServerError(Exception):
+        code = 504
+
+    assert "timed out" in str(_provider_error("review", ServerError()))
