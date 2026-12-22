@@ -1,0 +1,89 @@
+import json
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from review_agent import cli
+
+
+def finding(**overrides):
+    data = {
+        "file": "wallet.py", "line": 2, "severity": "high", "category": "logic",
+        "title": "Negative amount increases balance",
+        "explanation": "Subtracting a negative amount increases the balance.",
+        "preconditions": "A caller passes amount=-50.",
+        "expected_behavior": "The withdrawal is rejected.",
+        "actual_behavior": "The balance goes up by 50.",
+        "evidence_excerpt": "return balance - amount", "confidence": 0.9,
+    }
+    data.update(overrides)
+    return data
+
+
+@pytest.fixture
+def review(tmp_path, monkeypatch):
+    """Run the review command on a one-line change, with canned Gemini replies."""
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    source = tmp_path / "wallet.py"
+    git("init", "-b", "main")
+    source.write_text("def withdraw(balance, amount):\n    return balance\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("checkout", "-b", "feature")
+    source.write_text("def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8")
+    git("commit", "-am", "change")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    def run(findings, assess):
+        def generate_content(model, contents, config):
+            if "CANDIDATES (JSON):" not in contents:
+                return SimpleNamespace(text=json.dumps({"summary": "", "findings": findings}))
+            candidates = json.loads(contents.split("CANDIDATES (JSON):\n")[1].split("\n\n---")[0])
+            return SimpleNamespace(text=json.dumps({"assessments": [assess(item) for item in candidates]}))
+
+        client = SimpleNamespace(
+            models=SimpleNamespace(generate_content=generate_content), close=lambda: None,
+        )
+        monkeypatch.setattr("google.genai.Client", lambda **kwargs: client)
+        assert cli.main(["review", "--repo", str(tmp_path)]) == 0
+        return json.loads((tmp_path / ".code-review-output" / "review.json").read_text(encoding="utf-8"))
+
+    return run
+
+
+def assessment(candidate, **overrides):
+    data = {
+        "finding_id": candidate["finding_id"], "decision": "uncertain",
+        "reasoning": "The callers are not shown.",
+        "evidence_file": "wallet.py", "relevant_evidence": "return balance - amount",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_malformed_finding_does_not_lose_the_others(review):
+    report = review(
+        [finding(title="Negative amount " + "x" * 200), finding(title="Broken", confidence=5)],
+        assessment,
+    )
+    assert [item["title"][:15] for item in report["findings"]] == ["Negative amount"]
+    assert [item["title"] for item in report["rejected_findings"]] == ["Broken"]
+    assert "confidence" in report["rejected_findings"][0]["reason"]
+
+
+def test_malformed_assessment_does_not_lose_the_others(review):
+    def assess(candidate):
+        if candidate["title"] == "Second finding":
+            return assessment(candidate, reasoning="")
+        return assessment(candidate, decision="contradicted")
+
+    report = review([finding(), finding(title="Second finding")], assess)
+    assert [item["title"] for item in report["findings"]] == ["Second finding"]
+    assert report["findings"][0]["context_decision"] == "uncertain"
+    assert len(report["rejected_findings"]) == 1

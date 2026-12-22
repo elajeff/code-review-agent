@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-from typing import TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
-from .models import ContextReviewResponse, ReviewResponse
-
-ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
+from .models import (
+    CandidateFinding, ContextAssessment, ContextReviewResponse, RejectedFinding, ReviewResponse,
+)
 
 
 class ProviderRequestError(RuntimeError):
@@ -88,14 +87,16 @@ Agreement from the same model is not independent proof.
 """
 
 
-def _generate_structured_response(
+def _request_json(
     api_key: str,
     model: str,
     prompt: str,
-    response_model: type[ResponseModel],
+    response_model: type[BaseModel],
+    list_field: str,
     max_output_tokens: int,
     stage: str,
-) -> ResponseModel:
+) -> dict:
+    """Return the parsed reply. The caller validates the items in list_field one at a time."""
     try:
         from google import genai
         from google.genai import types
@@ -135,11 +136,26 @@ def _generate_structured_response(
     if not response_text:
         raise RuntimeError(f"Gemini returned an empty {stage} response. Try again or choose a supported model.")
     try:
-        return response_model.model_validate_json(response_text)
-    except Exception as exc:
-        raise RuntimeError(
-            f"Gemini {stage} response did not match the expected schema ({type(exc).__name__})."
-        ) from exc
+        reply = json.loads(response_text)
+    except ValueError as exc:
+        raise RuntimeError(f"Gemini {stage} response was not valid JSON.") from exc
+    if not isinstance(reply, dict) or not isinstance(reply.setdefault(list_field, []), list):
+        raise RuntimeError(f"Gemini {stage} response did not match the expected schema.")
+    return reply
+
+
+def _malformed_finding(item: object, error: ValidationError) -> RejectedFinding:
+    fields = item if isinstance(item, dict) else {}
+    line = fields.get("line")
+    problems = "; ".join(
+        f"{'.'.join(map(str, problem['loc'])) or 'finding'}: {problem['msg']}" for problem in error.errors()
+    )
+    return RejectedFinding(
+        title=str(fields.get("title") or "Unnamed finding"),
+        file=str(fields.get("file") or ""),
+        line=line if isinstance(line, int) else None,
+        reason=f"Finding is malformed ({problems}).",
+    )
 
 
 def review_diff(
@@ -155,9 +171,16 @@ def review_diff(
         f"{'YES, for only the strongest testable findings' if draft_repros else 'NO; leave reproduction_test empty'}.\n\n"
         "--- BEGIN UNTRUSTED GIT DIFF ---\n" + diff_text + "\n--- END UNTRUSTED GIT DIFF ---"
     )
-    return _generate_structured_response(
-        api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, 8192, "review"
+    reply = _request_json(
+        api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, "findings", 8192, "review"
     )
+    response = ReviewResponse(summary=str(reply.get("summary") or ""))
+    for item in reply["findings"]:
+        try:
+            response.findings.append(CandidateFinding.model_validate(item))
+        except ValidationError as exc:
+            response.rejected.append(_malformed_finding(item, exc))
+    return response
 
 
 def review_candidates_with_context(
@@ -175,10 +198,17 @@ def review_candidates_with_context(
         + context_text
         + "\n--- END UNTRUSTED ADDITIONAL SOURCE CONTEXT ---"
     )
-    result = _generate_structured_response(
+    reply = _request_json(
         api_key, model, CONTEXT_REVIEW_PROMPT + "\n\n" + task,
-        ContextReviewResponse, 4096, "context-check",
+        ContextReviewResponse, "assessments", 4096, "context-check",
     )
+    result = ContextReviewResponse()
+    for item in reply["assessments"]:
+        try:
+            result.assessments.append(ContextAssessment.model_validate(item))
+        except ValidationError:
+            # A finding without an assessment is kept and marked unverified.
+            continue
 
     expected_ids = {str(item.get("finding_id", "")) for item in candidates}
     actual_ids = [item.finding_id for item in result.assessments]
