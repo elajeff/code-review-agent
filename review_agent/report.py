@@ -7,8 +7,19 @@ from pathlib import Path
 from .models import ReviewReport
 
 
+def make_output_dir(output_dir: Path) -> None:
+    """Create the report folder. A folder made here ignores itself, so reports aren't committed by accident.
+
+    An existing folder may hold other files, so it gets no .gitignore.
+    """
+    if output_dir.exists():
+        return
+    output_dir.mkdir(parents=True)
+    (output_dir / ".gitignore").write_text("*\n", encoding="utf-8")
+
+
 def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = False) -> tuple[Path, Path]:
-    output_dir.mkdir(parents=True, exist_ok=True)
+    make_output_dir(output_dir)
     json_path = output_dir / "review.json"
     md_path = output_dir / "review.md"
     json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")

@@ -17,6 +17,7 @@ from .context import DEFAULT_CONTEXT_BUDGET
 from .git_diff import parse_diff
 from .gemini_review import review_candidates_with_context, review_diff
 from .models import ContextReviewResponse, ReviewResponse
+from .report import make_output_dir
 from .review_steps import check_response
 
 CASE_FILE = Path(__file__).resolve().parent / "data" / "evaluation_cases.json"
@@ -209,7 +210,7 @@ def run_evaluation(
 
 
 def write_evaluation(result: dict[str, Any], output_path: Path) -> tuple[Path, Path]:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    make_output_dir(output_path.parent)
     output_path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     markdown_path = output_path.with_suffix(".md")
     metrics = result["metrics"]
