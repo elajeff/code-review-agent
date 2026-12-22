@@ -69,3 +69,17 @@ def test_test_runner_uses_target_repository_virtualenv_when_available(tmp_path, 
     assert calls[0][0][0] == str(target_python)
     assert calls[0][0][1:] == ["-m", "pytest", "-q"]
     assert "python.exe" in result.command
+
+
+def test_test_runner_reads_utf8_output(tmp_path: Path):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("def test_a():\n    pass\n", encoding="utf-8")
+    (tmp_path / "conftest.py").write_text(
+        'import os\n\ndef pytest_unconfigure(config):\n    os.write(1, "ρ done".encode("utf-8"))\n',
+        encoding="utf-8",
+    )
+
+    result = run_pytest_once(tmp_path)
+
+    assert result.status == "passed"
+    assert "ρ done" in result.output_excerpt

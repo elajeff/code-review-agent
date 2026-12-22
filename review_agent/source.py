@@ -99,6 +99,7 @@ def _read_head_file(repo_text: str, commit: str, relative_path: str, max_bytes: 
             cwd=repo_text,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=3,
         )
         metadata = size_result.stdout.split("\t", 1)[0].split()

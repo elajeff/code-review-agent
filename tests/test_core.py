@@ -258,3 +258,21 @@ def test_context_payload_contains_only_fields_needed_for_second_pass(repo):
     }
     assert "confidence" not in payload
     assert "reproduction_test" not in payload
+
+
+def test_committed_file_with_a_greek_name_can_be_read(tmp_path):
+    from review_agent.source import read_reviewed_source
+
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    (tmp_path / "ρ.py").write_text("value = 1\n", encoding="utf-8")
+    git("init")
+    git("config", "core.quotepath", "false")
+    git("add", ".")
+    git("commit", "-m", "base")
+
+    assert read_reviewed_source(tmp_path, "ρ.py") == "value = 1\n"
