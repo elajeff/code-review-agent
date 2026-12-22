@@ -103,7 +103,7 @@ def validate_findings(
             continue
         seen.add(duplicate_key)
 
-        stable = hashlib.sha256(f"{path}:{candidate.line}:{normalized_title}".encode("utf-8")).hexdigest()[:10]
+        stable = hashlib.sha256(f"{path}:{candidate.line}:{normalized_title}".encode()).hexdigest()[:10]
         accepted.append(AcceptedFinding(
             finding_id=stable,
             file=path,

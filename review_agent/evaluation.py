@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import difflib
 import json
-from pathlib import Path
 import re
 import tempfile
-from typing import Any, Callable
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 from .context import DEFAULT_CONTEXT_BUDGET
-from .git_diff import parse_diff
 from .gemini_review import review_candidates_with_context, review_diff
+from .git_diff import parse_diff
 from .models import ContextReviewResponse, ReviewResponse
 from .report import make_output_dir
 from .review_steps import check_response

@@ -68,6 +68,7 @@ The examples are a small synthetic set with a simple label matcher. They are use
 ## Tests
 
 ```powershell
+.\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 

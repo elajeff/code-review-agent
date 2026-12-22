@@ -9,9 +9,9 @@ import re
 import subprocess
 import tempfile
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 DIFF_TIMEOUT_SECONDS = 30
@@ -171,8 +171,8 @@ def _new_path(header: str) -> str | None:
         try:
             # Git quotes special characters and UTF-8 bytes as C escapes.
             path = ast.literal_eval("b" + path).decode("utf-8")
-        except (SyntaxError, ValueError, UnicodeError):
-            raise ValueError("Could not decode a quoted Git filename.")
+        except (SyntaxError, ValueError, UnicodeError) as error:
+            raise ValueError("Could not decode a quoted Git filename.") from error
     if path == "/dev/null":
         return None
     if not path.startswith("b/"):

@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 
 from review_agent import config
-from review_agent.config import _bounded_int
 from review_agent.checks import run_pytest_once
+from review_agent.config import _bounded_int
 
 
 @pytest.mark.parametrize("raw", ["0", "999999", "abc", "2.5"])
@@ -50,6 +50,7 @@ def test_provider_quota_error_is_actionable_and_does_not_echo_details():
 
 def test_test_runner_uses_target_repository_virtualenv_when_available(tmp_path, monkeypatch):
     import subprocess
+
     from review_agent import checks
 
     (tmp_path / "tests").mkdir()

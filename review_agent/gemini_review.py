@@ -8,9 +8,12 @@ from pydantic import BaseModel, ValidationError
 
 from .git_diff import number_diff
 from .models import (
-    CandidateFinding, ContextAssessment, ContextReviewResponse, RejectedFinding, ReviewResponse,
+    CandidateFinding,
+    ContextAssessment,
+    ContextReviewResponse,
+    RejectedFinding,
+    ReviewResponse,
 )
-
 
 # Gemini's thinking tokens count against this limit, not only the JSON answer.
 MAX_OUTPUT_TOKENS = 32_768

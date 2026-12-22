@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0.0"]
+dev = ["pytest>=8.0.0", "ruff==0.17.8"]
 
 [project.scripts]
 code-review-agent = "review_agent.cli:main"
@@ -30,3 +30,11 @@ addopts = "-q"
 
 [tool.setuptools.package-data]
 review_agent = ["data/*.json"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+# E501: many existing lines are longer than 120.
+ignore = ["E501"]
