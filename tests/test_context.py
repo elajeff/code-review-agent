@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -212,3 +213,43 @@ def test_context_quote_in_wrong_file_does_not_suppress_candidate():
 
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "uncertain"
+
+
+def test_large_new_file_sends_the_code_around_the_finding(tmp_path: Path):
+    source = "".join(f"def step_{number}(value):\n    return {number} / value\n" for number in range(1000))
+    (tmp_path / "steps.py").write_text(source, encoding="utf-8")
+    added = "".join(f"+{line}\n" for line in source.splitlines())
+    changed = ChangedFile(
+        path="steps.py", diff=f"+++ b/steps.py\n@@ -0,0 +1,2000 @@\n{added}", changed_lines=set(range(1, 2001)),
+    )
+
+    bundle = build_context_bundle(tmp_path, [finding(file="steps.py", line=1802)], changed_files=[changed])
+
+    assert "+    return 900 / value" in bundle.text
+    assert "enclosing scope: steps.py:1801-1802" in bundle.text
+    assert not bundle.truncated
+
+
+def test_file_limit_counts_only_files_that_mention_the_function(tmp_path: Path, monkeypatch):
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "other.py").write_text("value = 1\n", encoding="utf-8")
+    (tmp_path / "wallet.py").write_text("def withdraw(amount):\n    return amount\n", encoding="utf-8")
+    (tmp_path / "tests" / "test_other.py").write_text("def test_other():\n    assert True\n", encoding="utf-8")
+    (tmp_path / "tests" / "test_wallet.py").write_text(
+        "def test_wallet():\n    assert withdraw(1) == 1\n", encoding="utf-8",
+    )
+    git("init")
+    git("add", ".")
+    git("commit", "-m", "base")
+    monkeypatch.setattr("review_agent.context.MAX_FILES_TO_SCAN", 1)
+
+    bundle = build_context_bundle(tmp_path, [finding(file="wallet.py", line=2)])
+
+    assert "test test_wallet" in bundle.text
+    assert not bundle.truncated

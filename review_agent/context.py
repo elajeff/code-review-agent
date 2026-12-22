@@ -14,13 +14,14 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
-from .git_diff import ChangedFile, HUNK
+from .git_diff import HUNK, ChangedFile, with_new_line_numbers
 from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, safe_source_path
 
 DEFAULT_CONTEXT_BUDGET = 12_000
 MAX_FILES_TO_SCAN = 250
 MAX_FILE_BYTES = 150_000
 MAX_SCOPE_CHARS = 2_600
+MAX_HUNK_CHARS = 2_600
 MAX_CALL_SITES = 3
 MAX_TEST_SNIPPETS = 2
 COMMON_CALL_NAMES = {"run", "get", "set", "main", "build", "parse", "load", "save", "close", "open", "init"}
@@ -35,7 +36,7 @@ class ContextBundle:
     blocks_added: int
 
 
-def _tracked_python_files(repo: Path) -> tuple[list[str], bool]:
+def _tracked_python_files(repo: Path) -> list[str]:
     """Prefer tracked Python files; fall back to files in temporary fixture repos."""
     try:
         result = subprocess.run(
@@ -73,8 +74,27 @@ def _tracked_python_files(repo: Path) -> tuple[list[str], bool]:
             continue
         if is_git_repo or safe_source_path(repo, rel) is not None:
             safe.append(rel)
-    limited = len(safe) > MAX_FILES_TO_SCAN
-    return safe[:MAX_FILES_TO_SCAN], limited
+    return safe
+
+
+def _files_mentioning(repo: Path, head_commit: str | None, paths: list[str], names: set[str]) -> list[str]:
+    """Keep the files that contain one of the names, using a single Git search."""
+    if head_commit is None:
+        return paths
+    patterns = [part for name in sorted(names) for part in ("-e", name)]
+    try:
+        result = subprocess.run(
+            ["git", "grep", "--no-color", "-l", "-z", "-i", "-F", *patterns, head_commit, "--", "*.py"],
+            cwd=repo, capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    # Each match is printed as "<commit>:<path>".
+    matches = {
+        item.decode("utf-8", errors="replace").partition(":")[2]
+        for item in result.stdout.split(b"\0") if item
+    }
+    return [path for path in paths if path in matches]
 
 
 def _line_excerpt(
@@ -224,9 +244,22 @@ def _relevant_diff_hunk(changed: ChangedFile, target_line: int) -> tuple[int, in
                 next_index = candidate_index
                 break
         if hunk_new_start <= target_line <= hunk_new_start + max(0, hunk_new_count - 1):
-            excerpt = "\n".join(lines[index:next_index])
-            return hunk_new_start, hunk_new_start + max(0, hunk_new_count - 1), excerpt
+            return _hunk_excerpt(lines[index:next_index], target_line)
     return None
+
+
+def _hunk_excerpt(hunk: list[str], target_line: int) -> tuple[int, int, str]:
+    """Keep the hunk header and as many whole lines around the target as fit."""
+    numbers = [number for number, _ in with_new_line_numbers("\n".join(hunk))]
+    start = numbers.index(target_line)
+    end = start + 1
+    while start > 1 or end < len(hunk):
+        wider_start, wider_end = max(1, start - 1), min(len(hunk), end + 1)
+        if len("\n".join(hunk[wider_start:wider_end])) > MAX_HUNK_CHARS:
+            break
+        start, end = wider_start, wider_end
+    shown = [number for number in numbers[start:end] if number is not None]
+    return shown[0], shown[-1], "\n".join([hunk[0], *hunk[start:end]])
 
 
 def build_context_bundle(
@@ -247,11 +280,11 @@ def build_context_bundle(
         return ContextBundle(text="", chars_used=0, files_scanned=0, truncated=False, blocks_added=0)
     repo = repo.resolve()
     head_commit = get_head_commit(repo)
-    files, file_scan_limited = _tracked_python_files(repo)
+    files = _tracked_python_files(repo)
     blocks: list[str] = []
     seen: set[tuple[str, int, int, str]] = set()
     used = 0
-    truncated = file_scan_limited
+    truncated = False
     scanned_paths: set[str] = set()
 
     def add_raw_block(path: str, start: int, end: int, kind: str, raw_text: str) -> None:
@@ -322,6 +355,12 @@ def build_context_bundle(
         if name and name not in COMMON_CALL_NAMES and len(name) >= 4:
             candidate_names.add(name)
 
+    def files_to_scan(paths: list[str], names: set[str]) -> list[str]:
+        nonlocal truncated
+        matches = _files_mentioning(repo, head_commit, paths, names)
+        truncated = truncated or len(matches) > MAX_FILES_TO_SCAN
+        return matches[:MAX_FILES_TO_SCAN]
+
     if used < max_chars and candidate_names:
         test_paths: list[str] = []
         source_paths: list[str] = []
@@ -332,7 +371,7 @@ def build_context_bundle(
         caller_names: set[str] = set()
         call_count = 0
         # First inspect ordinary source files so caller names are known before we look for tests.
-        for path in source_paths:
+        for path in files_to_scan(source_paths, candidate_names):
             # Call-site snippets are a small context aid, not a repository-wide index.
             # Stop searching once the useful examples are found; tests are searched next.
             if used >= max_chars or call_count >= MAX_CALL_SITES:
@@ -353,7 +392,7 @@ def build_context_bundle(
 
         # Only tests that reference the reviewed symbol or one of its direct callers are included.
         test_count = 0
-        for path in test_paths:
+        for path in files_to_scan(test_paths, candidate_names | caller_names):
             if used >= max_chars or test_count >= MAX_TEST_SNIPPETS:
                 break
             source = read_reviewed_source(repo, path, MAX_FILE_BYTES, head_commit=head_commit)
