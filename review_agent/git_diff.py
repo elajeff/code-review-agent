@@ -141,7 +141,8 @@ def get_python_diff(
         "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff", "--no-textconv", "--unified=3",
         f"{base_ref}...HEAD", "--", "*.py",
     ]
-    diff_text = _run_bounded_diff(repo, command, max_chars)
+    # A file's byte order mark shows up after the +, - or space of its first line.
+    diff_text = re.sub(r"(?m)^([ +-])\ufeff", r"\1", _run_bounded_diff(repo, command, max_chars))
     return diff_text, parse_diff(diff_text)
 
 

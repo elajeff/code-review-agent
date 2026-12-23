@@ -273,3 +273,40 @@ def test_committed_file_with_a_greek_name_can_be_read(tmp_path):
     git("commit", "-m", "base")
 
     assert read_reviewed_source(tmp_path, "ρ.py") == "value = 1\n"
+
+
+def test_a_file_with_a_bom_is_read_like_any_other(tmp_path):
+    from review_agent.context import build_context_bundle
+    from review_agent.git_diff import ChangedFile
+
+    (tmp_path / "wallet.py").write_text(
+        "def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8-sig",
+    )
+    changed = ChangedFile(path="wallet.py", diff="", changed_lines={1, 2})
+
+    accepted, rejected = validate_findings(
+        tmp_path, [changed],
+        [candidate(file="wallet.py", line=1, evidence_excerpt="def withdraw(balance, amount):")],
+    )
+
+    assert len(accepted) == 1, rejected
+    assert "enclosing scope" in build_context_bundle(tmp_path, accepted).text
+
+
+def test_diff_of_a_file_with_a_bom_does_not_carry_it(tmp_path):
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    git("init", "-b", "main")
+    git("commit", "--allow-empty", "-m", "base")
+    git("checkout", "-b", "feature")
+    (tmp_path / "limit.py").write_text("LIMIT = 10\n", encoding="utf-8-sig")
+    git("add", ".")
+    git("commit", "-m", "add limit")
+
+    diff_text, _ = get_python_diff(tmp_path, "main", max_chars=10_000)
+
+    assert "+LIMIT = 10" in diff_text

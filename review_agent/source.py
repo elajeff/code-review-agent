@@ -114,7 +114,7 @@ def _read_head_file(repo_text: str, commit: str, relative_path: str, max_bytes: 
             cwd=repo_text,
             capture_output=True,
             text=True,
-            encoding="utf-8",
+            encoding="utf-8-sig",
             errors="strict",
             timeout=5,
         )
@@ -149,7 +149,7 @@ def read_reviewed_source(
     try:
         if path.stat().st_size > max_bytes:
             return None
-        content = path.read_text(encoding="utf-8")
+        content = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         return None
     if len(content.encode("utf-8")) > max_bytes:
