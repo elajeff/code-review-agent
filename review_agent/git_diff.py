@@ -13,6 +13,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .source import read_reviewed_source
+
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 DIFF_TIMEOUT_SECONDS = 30
 READ_CHUNK_BYTES = 4096
@@ -144,6 +146,19 @@ def get_python_diff(
     # A file's byte order mark shows up after the +, - or space of its first line.
     diff_text = re.sub(r"(?m)^([ +-])\ufeff", r"\1", _run_bounded_diff(repo, command, max_chars))
     return diff_text, parse_diff(diff_text)
+
+
+def leave_out_unreadable(
+    repo: Path, diff_text: str, changed_files: list[ChangedFile],
+) -> tuple[str, list[ChangedFile], list[str]]:
+    """Drop files that can't be read back, since every finding in them would be rejected."""
+    skipped = [item.path for item in changed_files if read_reviewed_source(repo, item.path) is None]
+    if skipped:
+        sections = re.split(r"(?m)^(?=diff --git )", diff_text)
+        diff_text = "".join(
+            section for section in sections if not any(item.path in skipped for item in parse_diff(section))
+        )
+    return diff_text, [item for item in changed_files if item.path not in skipped], skipped
 
 
 def with_new_line_numbers(diff_text: str) -> Iterator[tuple[int | None, str]]:
