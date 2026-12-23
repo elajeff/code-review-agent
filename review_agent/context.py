@@ -338,6 +338,9 @@ def build_context_bundle(
             start = int(getattr(scope, "lineno", line))
             end = int(getattr(scope, "end_lineno", line))
             name = str(getattr(scope, "name", ""))
+            # Python calls __init__ and the other dunder methods through the class.
+            if name.startswith("__") and name.endswith("__"):
+                name = next((str(item.name) for item in scopes if isinstance(item, ast.ClassDef)), "")
             add_block(path, start, end, "enclosing scope", source, focus_line=line)
         else:
             start, end = max(1, line - 12), min(len(lines), line + 12)

@@ -252,3 +252,20 @@ def test_file_limit_counts_only_files_that_mention_the_function(tmp_path: Path, 
 
     assert "test test_wallet" in bundle.text
     assert not bundle.truncated
+
+
+def test_finding_in_a_constructor_looks_for_calls_to_the_class(tmp_path: Path):
+    (tmp_path / "wallet.py").write_text(
+        "class Wallet:\n    def __init__(self, balance):\n        self.balance = balance - 1\n", encoding="utf-8",
+    )
+    (tmp_path / "shop.py").write_text(
+        "from wallet import Wallet\n\ndef open_wallet():\n    return Wallet(5)\n", encoding="utf-8",
+    )
+    (tmp_path / "logger.py").write_text(
+        "class Logger(Base):\n    def __init__(self):\n        super().__init__()\n", encoding="utf-8",
+    )
+
+    bundle = build_context_bundle(tmp_path, [finding(file="wallet.py", line=3)])
+
+    assert "call to Wallet" in bundle.text
+    assert "logger.py" not in bundle.text
