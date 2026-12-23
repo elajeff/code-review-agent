@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from pydantic import BaseModel, ValidationError
 
@@ -223,10 +224,7 @@ def review_candidates_with_context(
             # A finding without an assessment is kept and marked unverified.
             continue
 
-    expected_ids = {str(item.get("finding_id", "")) for item in candidates}
-    actual_ids = [item.finding_id for item in result.assessments]
-    if any(item not in expected_ids for item in actual_ids):
-        raise RuntimeError("Gemini contextual response referenced an unknown finding ID.")
-    if len(actual_ids) != len(set(actual_ids)):
-        raise RuntimeError("Gemini contextual response repeated a finding ID.")
+    # Unknown IDs match no finding. A repeated ID may hold two verdicts, so neither is used.
+    counts = Counter(item.finding_id for item in result.assessments)
+    result.assessments = [item for item in result.assessments if counts[item.finding_id] == 1]
     return result
