@@ -53,7 +53,8 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
         if draft_repros and finding.reproduction_test.strip():
             repro_dir = output_dir / "reproductions"
             repro_dir.mkdir(parents=True, exist_ok=True)
-            repro_path = repro_dir / f"test_{finding.finding_id}.py"
+            # Not test_*.py, so a plain pytest run does not collect and execute it.
+            repro_path = repro_dir / f"draft_{finding.finding_id}.py"
             banner = (
                 '"""AI-generated reproduction draft; review before running. Not a security sandbox."""\n'
                 "# Only use this test on a repository you trust. Review imports and side effects first.\n\n"
