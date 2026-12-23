@@ -11,7 +11,7 @@ from .checks import run_pytest_once
 from .config import load_settings
 from .evaluation import load_cases, run_evaluation, write_evaluation
 from .gemini_review import review_diff
-from .git_diff import find_repo_root, get_python_diff
+from .git_diff import find_repo_root, get_python_diff, leave_out_unreadable
 from .models import CheckResult, ReviewReport
 from .report import write_report
 from .review_steps import check_response
@@ -98,6 +98,12 @@ def _run_review(args: argparse.Namespace) -> int:
             )
             return 0
 
+        diff_text, changed_files, skipped = leave_out_unreadable(repo, diff_text, changed_files)
+        if skipped:
+            print(f"Not reviewed (over 150 kB, not UTF-8 or a link): {', '.join(skipped)}")
+        if not changed_files:
+            return 0
+
         print(f"Reviewing {len(changed_files)} changed Python file(s) against {args.base} with {settings.gemini_model}...")
         model_response = review_diff(
             settings.gemini_api_key, settings.gemini_model, diff_text,
@@ -160,6 +166,7 @@ def _run_review(args: argparse.Namespace) -> int:
             rejected_findings=checked.rejected,
             repository_checks=checks,
             context_summary=context_summary,
+            skipped_files=skipped,
         )
         json_path, md_path = write_report(report, output_dir, draft_repros=args.draft_repros)
         print(f"\nAccepted candidates: {len(findings)}")

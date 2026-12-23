@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from review_agent.evidence import assign_priority, validate_findings
-from review_agent.git_diff import get_python_diff, number_diff, parse_diff
+from review_agent.git_diff import get_python_diff, leave_out_unreadable, number_diff, parse_diff
 from review_agent.models import CandidateFinding
 
 
@@ -310,3 +310,32 @@ def test_diff_of_a_file_with_a_bom_does_not_carry_it(tmp_path):
     diff_text, _ = get_python_diff(tmp_path, "main", max_chars=10_000)
 
     assert "+LIMIT = 10" in diff_text
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    [b"X = 1\n" * 30_000, "NAME = 'caf\u00e9'\n".encode("cp1252")],
+    ids=["over 150 kB", "not UTF-8"],
+)
+def test_a_file_that_cannot_be_checked_is_left_out_of_the_diff(tmp_path, unreadable):
+    def git(*args):
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    git("init", "-b", "main")
+    (tmp_path / "bad.py").write_bytes(unreadable)
+    (tmp_path / "good.py").write_text("A = 1\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("checkout", "-b", "feature")
+    (tmp_path / "bad.py").write_bytes(unreadable + b"Y = 2\n")
+    (tmp_path / "good.py").write_text("A = 2\n", encoding="utf-8")
+    git("commit", "-am", "change")
+
+    diff_text, changed, skipped = leave_out_unreadable(tmp_path, *get_python_diff(tmp_path, "main", max_chars=10_000))
+
+    assert skipped == ["bad.py"]
+    assert [item.path for item in changed] == ["good.py"]
+    assert "bad.py" not in diff_text and "+A = 2" in diff_text

@@ -94,6 +94,7 @@ The tests run offline and don't use any Gemini quota.
 
 - P1, P2 and P3 come from the model's own severity estimate. They aren't the probability that a finding is right.
 - Context lookup understands Python syntax, but it only reads files that mention the changed function by name and picks up at most a few call examples and tests. It can't reliably find every dynamic call, external service or cross-language dependency. The same model does the context check, so it isn't an independent judge.
+- Files over 150 kB or not valid UTF-8 aren't reviewed. The output and the report name them.
 - Large changes aren't split up. A diff over `REVIEW_MAX_DIFF_CHARS` is rejected rather than sent to Gemini, so narrow the review or raise the limit carefully.
 - Repository tests run project code. Generated reproduction tests are drafts and are never run automatically.
 - A finding is something to look at, not a verdict. An empty report doesn't mean the code has no bugs.

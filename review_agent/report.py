@@ -27,7 +27,9 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
     lines = [
         "# Code review report", "", f"- **Repository:** `{report.repository}`",
         f"- **Base:** `{report.base_ref}`", f"- **Model:** `{report.model}`",
-        f"- **Generated:** {report.created_at}", "", "## Summary", "",
+        f"- **Generated:** {report.created_at}",
+        *[f"- **Not reviewed:** `{path}` (over 150 kB, not UTF-8 or a link)" for path in report.skipped_files],
+        "", "## Summary", "",
         report.summary or "No summary provided.", "",
         "## Context retrieved", "",
         report.context_summary or "No context retrieval summary was recorded.", "",

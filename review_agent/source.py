@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import subprocess
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -113,16 +114,15 @@ def _read_head_file(repo_text: str, commit: str, relative_path: str, max_bytes: 
             ["git", "show", f"{commit}:{relative_path}"],
             cwd=repo_text,
             capture_output=True,
-            text=True,
-            encoding="utf-8-sig",
-            errors="strict",
             timeout=5,
         )
+        # Decoded here: on Windows, a decode error inside run() leaves stdout as None instead of raising.
+        content = io.TextIOWrapper(io.BytesIO(result.stdout), encoding="utf-8-sig").read()
     except (OSError, UnicodeError, subprocess.SubprocessError):
         return None
-    if result.returncode != 0 or len(result.stdout.encode("utf-8")) > max_bytes:
+    if result.returncode != 0 or len(content.encode("utf-8")) > max_bytes:
         return None
-    return result.stdout
+    return content
 
 
 def read_reviewed_source(

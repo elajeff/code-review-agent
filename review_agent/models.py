@@ -131,3 +131,4 @@ class ReviewReport(BaseModel):
     rejected_findings: list[RejectedFinding]
     repository_checks: CheckResult
     context_summary: str = ""
+    skipped_files: list[str] = Field(default_factory=list)
