@@ -33,7 +33,7 @@ def review(tmp_path, monkeypatch):
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
-    def run(findings, assess, path="wallet.py", top="", run_from="", setting=None):
+    def run(findings, assess, path="wallet.py", top="", run_from="", setting=None, summary=""):
         source = tmp_path / path
         source.parent.mkdir(exist_ok=True)
         git("init", "-b", "main")
@@ -48,7 +48,7 @@ def review(tmp_path, monkeypatch):
 
         def generate_content(model, contents, config):
             if "CANDIDATES (JSON):" not in contents:
-                return SimpleNamespace(text=json.dumps({"summary": "", "findings": findings}))
+                return SimpleNamespace(text=json.dumps({"summary": summary, "findings": findings}))
             candidates = json.loads(contents.split("CANDIDATES (JSON):\n")[1].split("\n\n---")[0])
             return SimpleNamespace(text=json.dumps({"assessments": [assess(item) for item in candidates]}))
 
@@ -149,3 +149,10 @@ def test_a_title_the_output_encoding_lacks_does_not_stop_the_review(review, monk
 
     output.flush()
     assert b"Balance" in output.buffer.getvalue()
+
+
+@pytest.mark.parametrize(("quote", "kept"), [("return balance - amount", True), ("not in the file", False)])
+def test_summary_is_left_out_once_a_finding_is_rejected(review, quote, kept):
+    report = review([finding(evidence_excerpt=quote)], assessment, summary="Money can be drained.")
+
+    assert ("drained" in report["summary"]) is kept

@@ -150,12 +150,17 @@ def _run_review(args: argparse.Namespace) -> int:
             else:
                 checks = CheckResult(note="Not run because explicit confirmation was not supplied.")
 
+        # Gemini wrote the summary before the checks, so it may describe a finding they rejected.
+        summary = model_response.summary
+        if checked.rejected:
+            summary = "Left out, because it may describe a rejected finding."
+
         report = ReviewReport(
             repository=str(repo),
             base_ref=args.base,
             created_at=datetime.now(UTC).isoformat(),
             model=settings.gemini_model,
-            summary=model_response.summary,
+            summary=summary,
             findings=findings,
             rejected_findings=checked.rejected,
             repository_checks=checks,
