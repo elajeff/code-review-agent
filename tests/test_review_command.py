@@ -1,3 +1,4 @@
+import io
 import json
 import subprocess
 from types import SimpleNamespace
@@ -137,3 +138,14 @@ def test_an_existing_output_folder_is_left_alone(review, tmp_path):
     review([finding()], assessment)
 
     assert not (tmp_path / ".code-review-output" / ".gitignore").exists()
+
+
+def test_a_title_the_output_encoding_lacks_does_not_stop_the_review(review, monkeypatch):
+    # What Windows gives a redirected stream.
+    output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr("sys.stdout", output)
+
+    review([finding(title="Balance \u2192 negative")], assessment)
+
+    output.flush()
+    assert b"Balance" in output.buffer.getvalue()

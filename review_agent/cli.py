@@ -179,6 +179,8 @@ def _run_review(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Redirected output on Windows uses the ANSI code page, which can't encode every title.
+    sys.stdout.reconfigure(errors="backslashreplace")
     args = build_parser().parse_args(argv)
     if args.command == "evaluate":
         return _run_evaluation(args)
