@@ -1,4 +1,3 @@
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,11 +6,22 @@ import pytest
 from review_agent.context import build_context_bundle
 from review_agent.evidence import apply_context_assessments
 from review_agent.git_diff import ChangedFile
-from review_agent.models import ContextAssessment, ContextReviewResponse
+from review_agent.models import AcceptedFinding, ContextAssessment, ContextReviewResponse
 
 
 def finding(file="src/service.py", line=3, title="Negative amount reaches calculation"):
     return SimpleNamespace(file=file, line=line, title=title, category="input_validation", severity="high")
+
+
+def accepted_finding():
+    return AcceptedFinding(
+        finding_id="abc123", file="src/a.py", line=3, severity="high", category="logic",
+        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
+        preconditions="A particular input is supplied to the function.",
+        expected_behavior="The function should return the correct total.",
+        actual_behavior="The function returns a negative total instead.",
+        evidence_excerpt="return total - price", confidence=0.9, priority="P1",
+    )
 
 
 def test_context_expansion_adds_scope_callers_and_matching_tests(tmp_path: Path):
@@ -71,16 +81,7 @@ def test_context_skips_symlink_paths(tmp_path: Path):
 
 
 def test_context_assessment_does_not_overstate_support():
-    from review_agent.models import AcceptedFinding
-
-    candidate = AcceptedFinding(
-        finding_id="abc123", file="src/a.py", line=3, severity="high", category="logic",
-        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
-        preconditions="A particular input is supplied to the function.",
-        expected_behavior="The function should return the correct total.",
-        actual_behavior="The function returns a negative total instead.",
-        evidence_excerpt="return total - price", confidence=0.9, priority="P1",
-    )
+    candidate = accepted_finding()
     response = ContextReviewResponse(assessments=[ContextAssessment(
         finding_id="abc123", decision="supported",
         reasoning="The quoted line belongs to the relevant implementation.",
@@ -95,16 +96,7 @@ def test_context_assessment_does_not_overstate_support():
 
 
 def test_context_contradiction_rejects_a_candidate_only_with_grounded_evidence():
-    from review_agent.models import AcceptedFinding
-
-    candidate = AcceptedFinding(
-        finding_id="abc123", file="src/a.py", line=3, severity="high", category="logic",
-        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
-        preconditions="A particular input is supplied to the function.",
-        expected_behavior="The function should return the correct total.",
-        actual_behavior="The function returns a negative total instead.",
-        evidence_excerpt="return total - price", confidence=0.9, priority="P1",
-    )
+    candidate = accepted_finding()
     response = ContextReviewResponse(assessments=[ContextAssessment(
         finding_id="abc123", decision="contradicted",
         reasoning="A caller guard prevents this invalid input from reaching the function.",
@@ -120,16 +112,7 @@ def test_context_contradiction_rejects_a_candidate_only_with_grounded_evidence()
 
 
 def test_ungrounded_context_contradiction_does_not_suppress_finding():
-    from review_agent.models import AcceptedFinding
-
-    candidate = AcceptedFinding(
-        finding_id="abc123", file="src/a.py", line=3, severity="high", category="logic",
-        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
-        preconditions="A particular input is supplied to the function.",
-        expected_behavior="The function should return the correct total.",
-        actual_behavior="The function returns a negative total instead.",
-        evidence_excerpt="return total - price", confidence=0.9, priority="P1",
-    )
+    candidate = accepted_finding()
     response = ContextReviewResponse(assessments=[ContextAssessment(
         finding_id="abc123", decision="contradicted",
         reasoning="The caller prevents the condition.",
@@ -146,16 +129,7 @@ def test_ungrounded_context_contradiction_does_not_suppress_finding():
 
 
 def test_missing_context_assessment_keeps_candidate_unverified():
-    from review_agent.models import AcceptedFinding
-
-    candidate = AcceptedFinding(
-        finding_id="abc123", file="src/a.py", line=3, severity="medium", category="logic",
-        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
-        preconditions="A particular input is supplied to the function.",
-        expected_behavior="The function should return the correct total.",
-        actual_behavior="The function returns a negative total instead.",
-        evidence_excerpt="return total - price", confidence=0.9, priority="P2",
-    )
+    candidate = accepted_finding()
     accepted, rejected = apply_context_assessments([candidate], ContextReviewResponse(assessments=[]))
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "uncertain"
@@ -200,16 +174,7 @@ def test_a_long_expression_does_not_stop_the_review(tmp_path: Path, terms):
 
 
 def test_context_quote_in_wrong_file_does_not_suppress_candidate():
-    from review_agent.models import AcceptedFinding
-
-    candidate_finding = AcceptedFinding(
-        finding_id="abc123", file="src/a.py", line=3, severity="high", category="logic",
-        title="A concrete logic bug", explanation="A computation gives the wrong result here.",
-        preconditions="A particular input is supplied to the function.",
-        expected_behavior="The function should return the correct total.",
-        actual_behavior="The function returns a negative total instead.",
-        evidence_excerpt="return total - price", confidence=0.9, priority="P1",
-    )
+    candidate_finding = accepted_finding()
     response = ContextReviewResponse(assessments=[ContextAssessment(
         finding_id="abc123", decision="contradicted",
         reasoning="A caller guard prevents this input.",
@@ -241,13 +206,7 @@ def test_large_new_file_sends_the_code_around_the_finding(tmp_path: Path):
     assert not bundle.truncated
 
 
-def test_file_limit_counts_only_files_that_mention_the_function(tmp_path: Path, monkeypatch):
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
-
+def test_file_limit_counts_only_files_that_mention_the_function(tmp_path: Path, monkeypatch, git):
     (tmp_path / "tests").mkdir()
     (tmp_path / "other.py").write_text("value = 1\n", encoding="utf-8")
     (tmp_path / "wallet.py").write_text("def withdraw(amount):\n    return amount\n", encoding="utf-8")
