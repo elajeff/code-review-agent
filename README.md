@@ -87,7 +87,6 @@ The tests run offline and don't use any Gemini quota.
 | `review_agent/evaluation.py` | Scores the labeled examples (`review_agent/data/evaluation_cases.json`) |
 | `review_agent/report.py` | Writes the Markdown and JSON reports |
 | `review_agent/checks.py`, `cli.py`, `config.py`, `models.py` | The optional test run, command line, settings and data models |
-| `examples/` | A small buggy file to talk through a finding |
 | `tests/` | Offline pytest tests |
 
 ## Limitations
