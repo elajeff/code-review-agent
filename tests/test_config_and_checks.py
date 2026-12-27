@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,29 @@ def test_test_runner_does_not_run_when_no_test_setup_exists(tmp_path: Path):
     assert "No obvious pytest" in result.note
 
 
+def test_a_run_that_collects_no_tests_is_not_a_failure(tmp_path: Path):
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+
+    result = run_pytest_once(tmp_path)
+
+    assert result.status == "unavailable"
+    assert "No tests" in result.note
+
+
+def test_a_missing_pytest_is_not_a_failure(tmp_path: Path, monkeypatch):
+    (tmp_path / "pytest.ini").write_text("", encoding="utf-8")
+    # -S leaves out site-packages, so pytest can't be found.
+    real_run = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda command, **options: real_run(
+        [command[0], "-I", "-S", *command[1:]], **options,
+    ))
+
+    result = run_pytest_once(tmp_path)
+
+    assert result.status == "unavailable"
+    assert "isn't installed" in result.note
+
+
 def test_provider_settings_load_from_tool_installation_not_review_target(monkeypatch):
     loaded = []
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
@@ -49,8 +73,6 @@ def test_provider_quota_error_is_actionable_and_does_not_echo_details():
 
 
 def test_test_runner_uses_target_repository_virtualenv_when_available(tmp_path, monkeypatch):
-    import subprocess
-
     from review_agent import checks
 
     (tmp_path / "tests").mkdir()
