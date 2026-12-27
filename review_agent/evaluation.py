@@ -25,12 +25,7 @@ CASE_FILE = Path(__file__).resolve().parent / "data" / "evaluation_cases.json"
 
 
 def load_cases(limit: int | None = None) -> list[dict[str, Any]]:
-    try:
-        cases = json.loads(CASE_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"Could not load evaluation cases: {type(exc).__name__}.") from exc
-    if not isinstance(cases, list) or not cases:
-        raise RuntimeError("Evaluation case file must contain a non-empty list.")
+    cases = json.loads(CASE_FILE.read_text(encoding="utf-8"))
     if limit is not None and (limit < 1 or limit > len(cases)):
         raise ValueError(f"--limit must be between 1 and {len(cases)}.")
     return cases if limit is None else cases[:limit]
@@ -85,7 +80,6 @@ def score_case(case: dict[str, Any], accepted: list[Any]) -> dict[str, Any]:
         "expected_bug_detected": detected if bug_expected else None,
         "accepted_finding_count": len(accepted),
         "matching_finding_id": matching[0].finding_id if matching else None,
-        "true_positive_finding_count": 1 if matching else 0,
         "false_positive_count": false_positives if bug_expected else len(accepted),
         "true_negative": (not accepted) if not bug_expected else None,
         "findings": [finding.model_dump(mode="json") for finding in accepted],
@@ -97,22 +91,20 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
     clean = [item for item in results if item["kind"] == "clean"]
     true_positive_cases = sum(bool(item["expected_bug_detected"]) for item in bugs)
     false_negative_cases = len(bugs) - true_positive_cases
-    true_positive_findings = sum(int(item.get("true_positive_finding_count", 0)) for item in results)
     false_positive_findings = sum(int(item["false_positive_count"]) for item in results)
     true_negative_cases = sum(bool(item["true_negative"]) for item in clean)
     clean_fp_cases = sum(not bool(item["true_negative"]) for item in clean)
-    precision_denominator = true_positive_findings + false_positive_findings
+    precision_denominator = true_positive_cases + false_positive_findings
     return {
         "cases_run": len(results),
         "bug_cases": len(bugs),
         "clean_cases": len(clean),
         "true_positive_cases": true_positive_cases,
-        "true_positive_findings": true_positive_findings,
         "false_negative_cases": false_negative_cases,
         "false_positive_findings": false_positive_findings,
         "true_negative_cases": true_negative_cases,
         "clean_case_false_positive_rate": clean_fp_cases / len(clean) if clean else None,
-        "candidate_precision": true_positive_findings / precision_denominator if precision_denominator else None,
+        "candidate_precision": true_positive_cases / precision_denominator if precision_denominator else None,
         "bug_case_recall": true_positive_cases / len(bugs) if bugs else None,
         "interpretation": "Small set scored by a simple label matcher, so read the findings as well.",
     }
@@ -184,9 +176,8 @@ def run_evaluation(
     complete = failure is None and len(results) == len(cases)
     unprocessed_ids: list[str] = []
     if failure is not None:
-        failed_index = next((i for i, item in enumerate(cases) if str(item["id"]) == failure["case_id"]), len(cases))
-        next_index = failed_index + (1 if failure["stage"] == "context_check" else 0)
-        unprocessed_ids = [str(item["id"]) for item in cases[next_index:]]
+        # A case whose context check failed still has a result.
+        unprocessed_ids = [str(item["id"]) for item in cases[len(results):]]
 
     return {
         "model": model,
@@ -223,12 +214,8 @@ def write_evaluation(result: dict[str, Any], output_path: Path) -> tuple[Path, P
         f"- **Context-check failures:** {result.get('context_requests_failed', 0)}",
         f"- **Context comparison complete:** {'yes' if result.get('context_comparison_complete', True) else 'no'}",
         f"- **Detected bug cases:** {metrics['true_positive_cases']}/{metrics['bug_cases']}",
-        f"- **Matched findings:** {metrics['true_positive_findings']}",
         f"- **Missed bug cases:** {metrics['false_negative_cases']}",
         f"- **False-positive findings:** {metrics['false_positive_findings']}",
-        f"- **Clean-case false-positive rate:** {_format_percent(metrics['clean_case_false_positive_rate'])}",
-        f"- **Candidate precision:** {_format_percent(metrics['candidate_precision'])}",
-        f"- **Bug-case recall:** {_format_percent(metrics['bug_case_recall'])}",
         "", f"> {metrics['interpretation']}", "",
         "## One-pass baseline vs. context pass", "",
         f"- **One-pass recall:** {_format_percent(result.get('baseline_metrics', {}).get('bug_case_recall'))}",
