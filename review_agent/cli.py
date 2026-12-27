@@ -37,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _run_evaluation(args: argparse.Namespace) -> int:
     try:
+        if Path(args.output).suffix.lower() == ".md":
+            raise ValueError("--output is the JSON file, and the Markdown report is saved next to it. Use a .json name.")
         settings = load_settings()
         cases = load_cases(args.limit)
         request_limit = len(cases) * (1 if args.no_context else 2)
