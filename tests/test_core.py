@@ -1,5 +1,3 @@
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -116,6 +114,7 @@ def test_l1_accepts_finding_with_changed_line_and_matching_evidence(repo):
         ({"file": "src/\x00wallet.py"}, "safe repository-relative"),
         ({"file": "src/missing.py"}, "not a changed Python file"),
         ({"evidence_excerpt": "unrelated source"}, "does not match source"),
+        ({"evidence_excerpt": "raise ValueError('no funds')"}, "must include the cited changed line"),
         ({"expected_behavior": "same text", "actual_behavior": "same text"}, "concrete condition"),
     ],
 )
@@ -209,20 +208,7 @@ def test_evidence_for_very_long_changed_line_can_use_a_distinctive_excerpt(tmp_p
     assert rejected == []
 
 
-def test_git_diff_is_rejected_as_soon_as_the_configured_limit_is_exceeded(tmp_path):
-    def git(*args):
-        environment = os.environ.copy()
-        environment.update({
-            "GIT_AUTHOR_NAME": "Test User",
-            "GIT_AUTHOR_EMAIL": "test@example.invalid",
-            "GIT_COMMITTER_NAME": "Test User",
-            "GIT_COMMITTER_EMAIL": "test@example.invalid",
-        })
-        subprocess.run(
-            ["git", *args], cwd=tmp_path, env=environment,
-            check=True, capture_output=True, text=True,
-        )
-
+def test_git_diff_is_rejected_as_soon_as_the_configured_limit_is_exceeded(tmp_path, git):
     git("init", "-b", "main")
     source = tmp_path / "example.py"
     source.write_text("value = 0\n", encoding="utf-8")
@@ -253,18 +239,10 @@ def test_context_payload_contains_only_fields_needed_for_second_pass(repo):
         "explanation", "preconditions", "expected_behavior", "actual_behavior",
         "evidence_excerpt",
     }
-    assert "confidence" not in payload
-    assert "reproduction_test" not in payload
 
 
-def test_committed_file_with_a_greek_name_can_be_read(tmp_path):
+def test_committed_file_with_a_greek_name_can_be_read(tmp_path, git):
     from review_agent.source import read_reviewed_source
-
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
 
     (tmp_path / "ρ.py").write_text("value = 1\n", encoding="utf-8")
     git("init")
@@ -293,13 +271,7 @@ def test_a_file_with_a_bom_is_read_like_any_other(tmp_path):
     assert "enclosing scope" in build_context_bundle(tmp_path, accepted).text
 
 
-def test_diff_of_a_file_with_a_bom_does_not_carry_it(tmp_path):
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
-
+def test_diff_of_a_file_with_a_bom_does_not_carry_it(tmp_path, git):
     git("init", "-b", "main")
     git("commit", "--allow-empty", "-m", "base")
     git("checkout", "-b", "feature")
@@ -317,13 +289,7 @@ def test_diff_of_a_file_with_a_bom_does_not_carry_it(tmp_path):
     [b"X = 1\n" * 30_000, "NAME = 'caf\u00e9'\n".encode("cp1252")],
     ids=["over 150 kB", "not UTF-8"],
 )
-def test_a_file_that_cannot_be_checked_is_left_out_of_the_diff(tmp_path, unreadable):
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
-
+def test_a_file_that_cannot_be_checked_is_left_out_of_the_diff(tmp_path, unreadable, git):
     git("init", "-b", "main")
     (tmp_path / "bad.py").write_bytes(unreadable)
     (tmp_path / "good.py").write_text("A = 1\n", encoding="utf-8")

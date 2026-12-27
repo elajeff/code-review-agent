@@ -18,6 +18,15 @@ def make_output_dir(output_dir: Path) -> None:
     (output_dir / ".gitignore").write_text("*\n", encoding="utf-8")
 
 
+def refuse_links(output_dir: Path, repo: Path) -> None:
+    """Stop if a link inside the repository would make the report overwrite a file somewhere else."""
+    written = [output_dir / name for name in ("review.json", "review.md", "reproductions")]
+    drafts = output_dir.glob("reproductions/draft_*.py")
+    for path in [*output_dir.parents, output_dir, *written, *drafts]:
+        if path.is_relative_to(repo) and path.is_symlink():
+            raise ValueError(f"{path} is a link, so the report isn't written there. Remove it or choose another --output.")
+
+
 def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = False) -> tuple[Path, Path]:
     make_output_dir(output_dir)
     json_path = output_dir / "review.json"
@@ -46,8 +55,8 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
             f"- **Severity:** {finding.severity} · **Review order:** {finding.priority} · **Category:** {finding.category}",
             f"- **Context check:** {finding.context_decision} — {finding.context_notes}",
             f"- **Model confidence:** {finding.confidence:.0%} (Gemini's own estimate)", "",
-            finding.explanation, "", f"**When it occurs:** {finding.preconditions}",
-            f"**Expected:** {finding.expected_behavior}", f"**Actual:** {finding.actual_behavior}",
+            finding.explanation, "", f"- **When it occurs:** {finding.preconditions}",
+            f"- **Expected:** {finding.expected_behavior}", f"- **Actual:** {finding.actual_behavior}",
             "", "Evidence excerpt:", "", "```python", finding.evidence_excerpt, "```", "",
         ])
         if finding.reproduction_hint:

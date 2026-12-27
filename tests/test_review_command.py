@@ -23,14 +23,8 @@ def finding(**overrides):
 
 
 @pytest.fixture
-def review(tmp_path, monkeypatch):
+def review(tmp_path, monkeypatch, git):
     """Run the review command on a one-line change, with canned Gemini replies."""
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
-
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
     def run(findings, assess, path="wallet.py", top="", run_from="", setting=None, summary=""):
@@ -107,6 +101,14 @@ def test_malformed_finding_does_not_lose_the_others(review):
     assert "confidence" in report["rejected_findings"][0]["reason"]
 
 
+def test_findings_over_the_limit_are_dropped(review, monkeypatch):
+    monkeypatch.setenv("REVIEW_MAX_FINDINGS", "1")
+
+    report = review([finding(), finding(title="Second finding")], assessment)
+
+    assert [item["title"] for item in report["findings"]] == ["Negative amount increases balance"]
+
+
 def test_context_quote_copied_with_its_line_number_counts(review):
     def assess(candidate):
         return assessment(
@@ -135,6 +137,26 @@ def test_reports_do_not_show_up_as_new_files(review, tmp_path):
 
     status = subprocess.run(["git", "status", "--porcelain"], cwd=tmp_path, capture_output=True, text=True)
     assert status.stdout == ""
+
+
+@pytest.mark.parametrize("linked", [".code-review-output", "review.md", "reproductions"])
+def test_a_link_in_the_branch_cannot_send_the_report_elsewhere(review, tmp_path, tmp_path_factory, linked):
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "review.md").write_text("mine", encoding="utf-8")
+    output = tmp_path / ".code-review-output"
+    link = output if linked == output.name else output / linked
+    link.parent.mkdir(exist_ok=True)
+    try:
+        link.symlink_to(outside / "review.md" if linked == "review.md" else outside, linked != "review.md")
+    except OSError:
+        pytest.skip("Symlinks are unavailable here")
+
+    # The fixture asserts that the command succeeded.
+    with pytest.raises(AssertionError):
+        review([finding(reproduction_test="def test_x(): pass")], assessment)
+
+    assert [path.name for path in outside.iterdir()] == ["review.md"]
+    assert (outside / "review.md").read_text(encoding="utf-8") == "mine"
 
 
 def test_an_existing_output_folder_is_left_alone(review, tmp_path):

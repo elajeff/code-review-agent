@@ -1,6 +1,7 @@
 import subprocess
 import sys
 
+from review_agent.cli import main
 from review_agent.models import AcceptedFinding, CheckResult, ReviewReport
 from review_agent.report import write_report
 
@@ -24,3 +25,13 @@ def test_plain_pytest_does_not_run_reproduction_drafts(tmp_path):
 
     assert list((tmp_path / "review-out" / "reproductions").glob("*.py"))
     assert not (tmp_path / "ran.txt").exists()
+
+
+def test_evaluate_refuses_an_output_the_markdown_would_overwrite(tmp_path, capsys, monkeypatch):
+    # Without the check this stops here, before a real request.
+    monkeypatch.setattr("review_agent.cli.run_evaluation", None)
+
+    assert main(["evaluate", "--output", str(tmp_path / "result.md")]) == 1
+
+    assert "--output" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []

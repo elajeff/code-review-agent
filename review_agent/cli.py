@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from .evaluation import load_cases, run_evaluation, write_evaluation
 from .gemini_review import review_diff
 from .git_diff import find_repo_root, get_python_diff, leave_out_unreadable
 from .models import CheckResult, ReviewReport
-from .report import write_report
+from .report import refuse_links, write_report
 from .review_steps import check_response
 
 
@@ -36,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _run_evaluation(args: argparse.Namespace) -> int:
     try:
+        if Path(args.output).suffix.lower() == ".md":
+            raise ValueError("--output is the JSON file, and the Markdown report is saved next to it. Use a .json name.")
         settings = load_settings()
         cases = load_cases(args.limit)
         request_limit = len(cases) * (1 if args.no_context else 2)
@@ -50,9 +53,7 @@ def _run_evaluation(args: argparse.Namespace) -> int:
             use_context=not args.no_context,
             max_context_chars=settings.max_context_chars,
         )
-        output = Path(args.output).expanduser()
-        if not output.is_absolute():
-            output = (Path.cwd() / output).resolve()
+        output = Path(args.output).expanduser().resolve()
         json_path, md_path = write_evaluation(result, output)
         baseline = result.get("baseline_metrics", {})
         metrics = result["metrics"]
@@ -86,9 +87,9 @@ def _run_evaluation(args: argparse.Namespace) -> int:
 def _run_review(args: argparse.Namespace) -> int:
     try:
         repo = find_repo_root(Path(args.repo).expanduser().resolve())
-        output_dir = Path(args.output).expanduser()
-        if not output_dir.is_absolute():
-            output_dir = (repo / output_dir).resolve()
+        # Not resolve(), which would follow a link before refuse_links sees it.
+        output_dir = Path(os.path.abspath(repo / Path(args.output).expanduser()))
+        refuse_links(output_dir, repo)
         settings = load_settings()
         diff_text, changed_files = get_python_diff(repo, args.base, max_chars=settings.max_diff_chars)
         if not diff_text.strip() or not changed_files:
@@ -196,9 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "evaluate":
         return _run_evaluation(args)
-    if args.command == "review":
-        return _run_review(args)
-    return 2
+    return _run_review(args)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,9 @@ from pathlib import Path
 
 from .models import CheckResult
 
+# Pytest's documented exit code when it finds no tests.
+NO_TESTS_COLLECTED = 5
+
 
 def _repository_python(repo: Path) -> str:
     """Prefer a conventional repository virtual environment when one exists."""
@@ -41,7 +44,6 @@ def run_pytest_once(repo: Path, timeout_seconds: int = 120) -> CheckResult:
             encoding="utf-8",
             errors="replace",
             timeout=timeout_seconds,
-            shell=False,
         )
     except subprocess.TimeoutExpired as exc:
         excerpt = _tail((exc.stdout or b"").decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
@@ -53,14 +55,22 @@ def run_pytest_once(repo: Path, timeout_seconds: int = 120) -> CheckResult:
                            duration_seconds=round(time.monotonic() - started, 2),
                            note=f"Could not start pytest: {type(exc).__name__}.")
 
+    if result.returncode == 0:
+        status, note = "passed", "Suite passed."
+    elif result.returncode == NO_TESTS_COLLECTED:
+        status, note = "unavailable", "No tests were collected."
+    elif result.stderr.rstrip().endswith("No module named pytest"):
+        status, note = "unavailable", "Pytest isn't installed in the Python environment that was used."
+    else:
+        status, note = "failed", "Suite failed."
     combined = result.stdout + "\n" + result.stderr
     return CheckResult(
-        status="passed" if result.returncode == 0 else "failed",
+        status=status,
         command=display_command,
         exit_code=result.returncode,
         duration_seconds=round(time.monotonic() - started, 2),
         output_excerpt=_tail(combined),
-        note="Suite passed." if result.returncode == 0 else "Suite failed.",
+        note=note,
     )
 
 

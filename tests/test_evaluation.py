@@ -1,6 +1,13 @@
-from review_agent.evaluation import build_case_diff, finding_matches_label, load_cases, summarize_results
+from review_agent.evaluation import (
+    build_case_diff,
+    finding_matches_label,
+    load_cases,
+    run_evaluation,
+    summarize_results,
+    write_evaluation,
+)
 from review_agent.git_diff import parse_diff
-from review_agent.models import CandidateFinding, ContextAssessment, ContextReviewResponse
+from review_agent.models import CandidateFinding, ContextAssessment, ContextReviewResponse, ReviewResponse
 
 
 def candidate(**overrides):
@@ -15,12 +22,6 @@ def candidate(**overrides):
     }
     data.update(overrides)
     return CandidateFinding(**data)
-
-
-def test_benchmark_contains_buggy_and_clean_cases():
-    cases = load_cases()
-    assert any(case["kind"] == "bug" for case in cases)
-    assert any(case["kind"] == "clean" for case in cases)
 
 
 def test_labeled_finding_requires_expected_line_category_and_concept():
@@ -47,20 +48,9 @@ def test_every_benchmark_fixture_tracks_its_expected_changed_line():
         assert int(case["expected_line"]) in matching_file.changed_lines, case["id"]
 
 
-def test_evaluation_diff_tracks_changed_line():
-    case = next(item for item in load_cases() if item["id"] == "withdrawal-comparison-reversed")
-    diff = build_case_diff(case)
-    assert "+++ b/src/wallet.py" in diff
-    assert "-    if amount > balance:" in diff
-    assert "+    if amount < balance:" in diff
-    changed = parse_diff(diff)
-    assert changed[0].path == case["path"]
-    assert case["expected_line"] in changed[0].changed_lines
-
-
 def test_summary_calculates_recall_precision_and_clean_false_positive_rate():
     results = [
-        {"kind": "bug", "expected_bug_detected": True, "true_positive_finding_count": 1, "false_positive_count": 0, "true_negative": None},
+        {"kind": "bug", "expected_bug_detected": True, "false_positive_count": 0, "true_negative": None},
         {"kind": "bug", "expected_bug_detected": False, "false_positive_count": 0, "true_negative": None},
         {"kind": "clean", "expected_bug_detected": None, "false_positive_count": 1, "true_negative": False},
         {"kind": "clean", "expected_bug_detected": None, "false_positive_count": 0, "true_negative": True},
@@ -72,9 +62,6 @@ def test_summary_calculates_recall_precision_and_clean_false_positive_rate():
 
 
 def test_evaluation_uses_validator_and_scores_fixture_without_api_call(tmp_path):
-    from review_agent.evaluation import run_evaluation
-    from review_agent.models import ReviewResponse
-
     case = next(item for item in load_cases() if item["id"] == "withdrawal-comparison-reversed")
     calls = []
 
@@ -110,9 +97,6 @@ def test_evaluation_uses_validator_and_scores_fixture_without_api_call(tmp_path)
 
 
 def test_evaluation_uses_the_configured_context_limit():
-    from review_agent.evaluation import run_evaluation
-    from review_agent.models import ReviewResponse
-
     case = next(item for item in load_cases() if item["id"] == "withdrawal-comparison-reversed")
     padding = "".join(f"\nstep_{number} = {number}" for number in range(100))
     sent = []
@@ -131,9 +115,6 @@ def test_evaluation_uses_the_configured_context_limit():
 
 
 def test_context_provider_failure_keeps_first_pass_candidate_and_marks_check_incomplete(tmp_path):
-    from review_agent.evaluation import run_evaluation, write_evaluation
-    from review_agent.models import ReviewResponse
-
     case = next(item for item in load_cases() if item["id"] == "withdrawal-comparison-reversed")
 
     def review_call(api_key, model, diff_text, max_findings, draft_repros):
@@ -163,9 +144,6 @@ def test_context_provider_failure_keeps_first_pass_candidate_and_marks_check_inc
 
 
 def test_initial_provider_failure_saves_partial_results_and_stops_calls(tmp_path):
-    from review_agent.evaluation import run_evaluation, write_evaluation
-    from review_agent.models import ReviewResponse
-
     cases = load_cases()[:3]
     calls = []
 

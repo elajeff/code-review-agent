@@ -41,10 +41,6 @@ def _run_bounded_diff(repo: Path, command: list[str], max_chars: int) -> str:
                 stdout=subprocess.PIPE,
                 stderr=stderr_file,
             )
-            if process.stdout is None:  # Defensive: stdout is configured as a pipe above.
-                process.kill()
-                process.wait()
-                raise ValueError("Could not read Git diff output.")
 
             # Drain stdout on a reader thread so the main thread can enforce a timeout.
             def collect_output() -> None:
@@ -53,24 +49,15 @@ def _run_bounded_diff(repo: Path, command: list[str], max_chars: int) -> str:
                 try:
                     while True:
                         chunk = process.stdout.read(READ_CHUNK_BYTES)
-                        if not chunk:
-                            break
-                        text = decoder.decode(chunk)
+                        text = decoder.decode(chunk, final=not chunk)
                         char_count += len(text)
                         if char_count > max_chars:
                             too_large.set()
                             process.kill()
                             return
                         output.append(text)
-
-                    final_text = decoder.decode(b"", final=True)
-                    char_count += len(final_text)
-                    if char_count > max_chars:
-                        too_large.set()
-                        process.kill()
-                        return
-                    if final_text:
-                        output.append(final_text)
+                        if not chunk:
+                            break
                 except OSError as exc:
                     read_errors.append(exc)
                     process.kill()
@@ -133,10 +120,7 @@ def get_python_diff(
 ) -> tuple[str, list[ChangedFile]]:
     if not isinstance(base_ref, str) or not base_ref.strip() or base_ref.startswith("-") or "\x00" in base_ref:
         raise ValueError("Base ref is empty or invalid.")
-    if not isinstance(max_chars, int) or max_chars < 1:
-        raise ValueError("Diff character limit must be a positive integer.")
 
-    repo = find_repo_root(repo)
     # The parser expects Git's default format, so override settings that change it.
     command = [
         "git", "-c", "diff.suppressBlankEmpty=false", "diff", "--no-color",
