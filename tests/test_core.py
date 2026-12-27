@@ -116,6 +116,7 @@ def test_l1_accepts_finding_with_changed_line_and_matching_evidence(repo):
         ({"file": "src/\x00wallet.py"}, "safe repository-relative"),
         ({"file": "src/missing.py"}, "not a changed Python file"),
         ({"evidence_excerpt": "unrelated source"}, "does not match source"),
+        ({"evidence_excerpt": "raise ValueError('no funds')"}, "must include the cited changed line"),
         ({"expected_behavior": "same text", "actual_behavior": "same text"}, "concrete condition"),
     ],
 )

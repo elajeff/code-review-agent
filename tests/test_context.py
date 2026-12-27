@@ -67,7 +67,7 @@ def test_context_skips_symlink_paths(tmp_path: Path):
     except (OSError, NotImplementedError):
         pytest.skip("Symlink creation is unavailable on this platform")
     bundle = build_context_bundle(tmp_path, [finding(file="linked.py", line=2)])
-    assert "outside.py" not in bundle.text
+    assert bundle.text == ""
 
 
 def test_context_assessment_does_not_overstate_support():
@@ -137,7 +137,8 @@ def test_ungrounded_context_contradiction_does_not_suppress_finding():
         relevant_evidence="there is validation elsewhere",
     )])
     accepted, rejected = apply_context_assessments(
-        [candidate], response, context_text="def calculate_total(price):\n    return total - price"
+        [candidate], response,
+        context_text="[caller: src/caller.py:1-2]\ndef calculate_total(price):\n    return total - price"
     )
     assert len(accepted) == 1 and not rejected
     assert accepted[0].context_decision == "uncertain"
