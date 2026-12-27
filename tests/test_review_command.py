@@ -23,14 +23,8 @@ def finding(**overrides):
 
 
 @pytest.fixture
-def review(tmp_path, monkeypatch):
+def review(tmp_path, monkeypatch, git):
     """Run the review command on a one-line change, with canned Gemini replies."""
-    def git(*args):
-        subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
-            cwd=tmp_path, check=True, capture_output=True,
-        )
-
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
     def run(findings, assess, path="wallet.py", top="", run_from="", setting=None, summary=""):
