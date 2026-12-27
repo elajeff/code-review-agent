@@ -44,7 +44,6 @@ def run_pytest_once(repo: Path, timeout_seconds: int = 120) -> CheckResult:
             encoding="utf-8",
             errors="replace",
             timeout=timeout_seconds,
-            shell=False,
         )
     except subprocess.TimeoutExpired as exc:
         excerpt = _tail((exc.stdout or b"").decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))

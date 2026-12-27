@@ -22,11 +22,9 @@ code-review-agent = "review_agent.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["review_agent*"]
-exclude = ["tests*", "examples*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
 
 [tool.setuptools.package-data]
 review_agent = ["data/*.json"]
