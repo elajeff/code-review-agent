@@ -22,28 +22,10 @@ MAX_OUTPUT_TOKENS = 32_768
 REQUEST_TIMEOUT_SECONDS = 300
 
 
-class ProviderRequestError(RuntimeError):
-    """Actionable provider error without request contents or credentials."""
-
-    def __init__(self, stage: str, status_code: int | None, message: str):
-        super().__init__(message)
-        self.stage = stage
-        self.status_code = status_code
-
-
-def _status_code(exc: Exception) -> int | None:
-    for name in ("code", "status_code"):
-        value = getattr(exc, name, None)
-        if isinstance(value, int):
-            return value
-        if isinstance(value, str) and value.isdigit():
-            return int(value)
-    return None
-
-
-def _provider_error(stage: str, exc: Exception) -> ProviderRequestError:
+def _provider_error(stage: str, exc: Exception) -> RuntimeError:
     """Convert an SDK error to safe user guidance; never echo response bodies."""
-    code = _status_code(exc)
+    # Only the SDK's own API errors have a code. A connection error doesn't.
+    code = getattr(exc, "code", None)
     if code == 429:
         detail = "HTTP 429: rate limit or quota reached; check provider usage before retrying"
     elif code == 401:
@@ -59,7 +41,7 @@ def _provider_error(stage: str, exc: Exception) -> ProviderRequestError:
         detail = f"HTTP {code}: provider rejected the request; check the model and request settings"
     else:
         detail = type(exc).__name__
-    return ProviderRequestError(stage, code, f"Gemini {stage} request failed ({detail}).")
+    return RuntimeError(f"Gemini {stage} request failed ({detail}).")
 
 
 SYSTEM_PROMPT = """You are a careful Python code reviewer. Review ONLY the supplied Git diff and nearby code.
@@ -109,11 +91,8 @@ def _request_json(
     stage: str,
 ) -> dict:
     """Return the parsed reply. The caller validates the items in list_field one at a time."""
-    try:
-        from google import genai
-        from google.genai import types
-    except ImportError as exc:
-        raise RuntimeError("Gemini SDK is missing. Run: python -m pip install -e '.[dev]'") from exc
+    from google import genai
+    from google.genai import types
 
     client = None
     try:
