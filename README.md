@@ -63,8 +63,6 @@ Ten small, labeled Python diffs are included. Run some of them with:
 
 Add `--no-context` to use one model request per case and skip the context pass. Without it, each case uses one first request and can use one more batched context request. Automatic SDK retries are turned off so they don't quietly use up more quota. If a request fails, the cases that finished are kept and the report is marked incomplete. Reports go to `.code-review-output\evaluation.md` and `.code-review-output\evaluation.json`.
 
-The examples are a small synthetic set with a simple label matcher. They are useful for comparing changes to the tool.
-
 ## Tests
 
 ```powershell

@@ -60,7 +60,7 @@ def test_evaluation_diff_tracks_changed_line():
 
 def test_summary_calculates_recall_precision_and_clean_false_positive_rate():
     results = [
-        {"kind": "bug", "expected_bug_detected": True, "true_positive_finding_count": 1, "false_positive_count": 0, "true_negative": None},
+        {"kind": "bug", "expected_bug_detected": True, "false_positive_count": 0, "true_negative": None},
         {"kind": "bug", "expected_bug_detected": False, "false_positive_count": 0, "true_negative": None},
         {"kind": "clean", "expected_bug_detected": None, "false_positive_count": 1, "true_negative": False},
         {"kind": "clean", "expected_bug_detected": None, "false_positive_count": 0, "true_negative": True},

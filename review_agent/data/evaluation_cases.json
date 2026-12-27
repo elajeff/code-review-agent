@@ -29,9 +29,6 @@
     "description": "The comparison was rearranged without changing its meaning.",
     "path": "src/wallet.py",
     "expected_line": 2,
-    "expected_categories": [],
-    "required_terms": [],
-    "any_terms": [],
     "before": "def can_withdraw(balance, amount):\n    return amount <= balance\n",
     "after": "def can_withdraw(balance, amount):\n    return balance >= amount\n"
   },
@@ -65,9 +62,6 @@
     "description": "A correct guard rejects non-positive amounts.",
     "path": "src/wallet.py",
     "expected_line": 2,
-    "expected_categories": [],
-    "required_terms": [],
-    "any_terms": [],
     "before": "def withdraw(balance, amount):\n    return balance - amount\n",
     "after": "def withdraw(balance, amount):\n    if amount <= 0:\n        raise ValueError('Amount must be positive')\n    return balance - amount\n"
   },
@@ -100,9 +94,6 @@
     "description": "A local variable was renamed consistently, without changing behavior.",
     "path": "src/summary.py",
     "expected_line": 2,
-    "expected_categories": [],
-    "required_terms": [],
-    "any_terms": [],
     "before": "def summarize(items):\n    result = []\n    for item in items:\n        result.append(str(item).strip())\n    return result\n",
     "after": "def summarize(items):\n    cleaned_items = []\n    for item in items:\n        cleaned_items.append(str(item).strip())\n    return cleaned_items\n"
   },
@@ -156,9 +147,6 @@
     "description": "The private helper no longer checks a condition already enforced by its only caller; this case checks use of surrounding context.",
     "path": "src/service.py",
     "expected_line": 2,
-    "expected_categories": [],
-    "required_terms": [],
-    "any_terms": [],
     "before": "def _calculate_fee(amount):\n    if amount < 0:\n        raise ValueError('amount must be non-negative')\n    return amount * 0.05\n\ndef submit_payment(amount):\n    if amount < 0:\n        raise ValueError('amount must be non-negative')\n    return amount + _calculate_fee(amount)\n",
     "after": "def _calculate_fee(amount):\n    return amount * 0.05 + 0\n\ndef submit_payment(amount):\n    if amount < 0:\n        raise ValueError('amount must be non-negative')\n    return amount + _calculate_fee(amount)\n"
   },
@@ -168,9 +156,6 @@
     "description": "A pre-existing divide-by-zero possibility is near the diff but not introduced by the changed line.",
     "path": "src/format.py",
     "expected_line": 5,
-    "expected_categories": [],
-    "required_terms": [],
-    "any_terms": [],
     "before": "def ratio(total, count):\n    return total / count\n\ndef format_label(label):\n    return label.strip()\n",
     "after": "def ratio(total, count):\n    return total / count\n\ndef format_label(label):\n    return label.strip().title()\n"
   }
