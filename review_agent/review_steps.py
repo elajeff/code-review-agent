@@ -51,9 +51,7 @@ def check_response(
     )
     if not checked.context.text:
         checked.context_status = "unavailable"
-        checked.findings = _mark_unverified(first_pass, {
-            "context_notes": "No related code could be collected.",
-        })
+        checked.findings = _mark_unverified(first_pass, "No related code could be collected.")
         return checked
 
     candidates = [finding.context_candidate_payload() for finding in first_pass]
@@ -63,9 +61,7 @@ def check_response(
         # Preserve first-pass candidates if the optional context request fails.
         checked.context_status = "failed"
         checked.context_error = str(exc)
-        checked.findings = _mark_unverified(first_pass, {
-            "context_notes": "The context request failed.",
-        })
+        checked.findings = _mark_unverified(first_pass, "The context request failed.")
         return checked
 
     checked.context_status = "completed"
@@ -76,5 +72,7 @@ def check_response(
     return checked
 
 
-def _mark_unverified(findings: list[AcceptedFinding], notes: dict[str, str]) -> list[AcceptedFinding]:
-    return [finding.model_copy(update={"context_decision": "uncertain", **notes}) for finding in findings]
+def _mark_unverified(findings: list[AcceptedFinding], note: str) -> list[AcceptedFinding]:
+    return [
+        finding.model_copy(update={"context_decision": "uncertain", "context_notes": note}) for finding in findings
+    ]

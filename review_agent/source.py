@@ -24,23 +24,17 @@ def _relative_parts(relative_path: str) -> tuple[str, ...] | None:
     if PureWindowsPath(relative_path).drive:
         return None
     normalized = relative_path.replace("\\", "/")
-    if normalized.startswith("/"):
-        return None
     parts = tuple(normalized.split("/"))
     if any(part in {"", ".", ".."} for part in parts):
         return None
-    parsed = PurePosixPath(normalized)
-    if parsed.is_absolute() or parsed.suffix != ".py":
+    if PurePosixPath(normalized).suffix != ".py":
         return None
     return parts
 
 
 def _is_link_or_junction(path: Path) -> bool:
-    if path.is_symlink():
-        return True
-    # Path.is_junction exists on newer Python versions; keep compatibility with 3.11.
-    junction_check = getattr(path, "is_junction", None)
-    return bool(junction_check()) if callable(junction_check) else False
+    # Path.is_junction was added in Python 3.12.
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
 
 
 def safe_source_path(repo: Path, relative_path: str) -> Path | None:
@@ -124,9 +118,7 @@ def _read_head_file(repo_text: str, commit: str, relative_path: str, max_bytes: 
         content = result.stdout.decode("utf-8-sig").replace("\r\n", "\n")
     except (OSError, UnicodeError, subprocess.SubprocessError):
         return None
-    if result.returncode != 0 or len(content.encode("utf-8")) > max_bytes:
-        return None
-    return content
+    return content if result.returncode == 0 else None
 
 
 def read_reviewed_source(
@@ -153,9 +145,6 @@ def read_reviewed_source(
     try:
         if path.stat().st_size > max_bytes:
             return None
-        content = path.read_text(encoding="utf-8-sig")
+        return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         return None
-    if len(content.encode("utf-8")) > max_bytes:
-        return None
-    return content

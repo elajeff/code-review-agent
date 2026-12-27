@@ -53,9 +53,7 @@ def _run_evaluation(args: argparse.Namespace) -> int:
             use_context=not args.no_context,
             max_context_chars=settings.max_context_chars,
         )
-        output = Path(args.output).expanduser()
-        if not output.is_absolute():
-            output = (Path.cwd() / output).resolve()
+        output = Path(args.output).expanduser().resolve()
         json_path, md_path = write_evaluation(result, output)
         baseline = result.get("baseline_metrics", {})
         metrics = result["metrics"]
@@ -199,9 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "evaluate":
         return _run_evaluation(args)
-    if args.command == "review":
-        return _run_review(args)
-    return 2
+    return _run_review(args)
 
 
 if __name__ == "__main__":
