@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from .git_diff import HUNK, ChangedFile, with_new_line_numbers
-from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, safe_source_path
+from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, safe_source_path, split_lines
 
 DEFAULT_CONTEXT_BUDGET = 12_000
 MAX_FILES_TO_SCAN = 250
@@ -105,7 +105,7 @@ def _line_excerpt(
     focus_line: int | None = None,
 ) -> str:
     """Render a bounded excerpt while always preserving its focus line."""
-    lines = source.splitlines()
+    lines = split_lines(source)
     start = max(1, start)
     end = min(len(lines), end)
     if start > end or max_chars < 80:
@@ -230,7 +230,7 @@ def _test_snippets(source: str, target_names: set[str]) -> list[tuple[int, int, 
 
 def _relevant_diff_hunk(changed: ChangedFile, target_line: int) -> tuple[int, int, str] | None:
     """Return the diff hunk whose new-file range contains the finding line."""
-    lines = changed.diff.splitlines()
+    lines = split_lines(changed.diff)
     for index, line in enumerate(lines):
         match = HUNK.match(line)
         if not match:
@@ -309,7 +309,7 @@ def build_context_bundle(
         used += len(block) + 2
 
     def add_block(path: str, start: int, end: int, kind: str, source: str, max_snippet_chars: int = MAX_SCOPE_CHARS, focus_line: int | None = None) -> None:
-        actual_end = min(end, len(source.splitlines()))
+        actual_end = min(end, len(split_lines(source)))
         excerpt = _line_excerpt(source, start, actual_end, max_snippet_chars, focus_line)
         add_raw_block(path, start, actual_end, kind, excerpt)
 
@@ -324,7 +324,7 @@ def build_context_bundle(
         if source is None or not line:
             continue
         scanned_paths.add(path)
-        lines = source.splitlines()
+        lines = split_lines(source)
         if not 1 <= line <= len(lines):
             continue
         changed = changed_by_path.get(path)

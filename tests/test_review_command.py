@@ -39,11 +39,13 @@ def review(tmp_path, monkeypatch):
         git("init", "-b", "main")
         if setting:
             git("config", *setting)
-        source.write_text(top + "def withdraw(balance, amount):\n    return balance\n", encoding="utf-8")
+        source.write_text(top + "def withdraw(balance, amount):\n    return balance\n", encoding="utf-8", newline="")
         git("add", ".")
         git("commit", "-m", "base")
         git("checkout", "-b", "feature")
-        source.write_text(top + "def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8")
+        source.write_text(
+            top + "def withdraw(balance, amount):\n    return balance - amount\n", encoding="utf-8", newline="",
+        )
         git("commit", "-am", "change")
 
         def generate_content(model, contents, config):
@@ -81,9 +83,12 @@ def assessment(candidate, **overrides):
         {"setting": ("color.ui", "always")},
         {"setting": ("diff.noprefix", "true")},
         {"top": "\n", "setting": ("diff.suppressBlankEmpty", "true")},
+        {"top": "x = 1\n\f\n"},
+        {"top": "# one\u2028line\n"},
+        {"top": "# one\rline\n"},
     ],
 )
-def test_finding_is_kept_for_any_path_or_git_setting(review, case):
+def test_finding_is_kept_for_any_path_git_setting_or_line_break(review, case):
     path = case.get("path", "wallet.py")
     line = 2 + case.get("top", "").count("\n")
 
