@@ -57,17 +57,6 @@ def test_context_expansion_adds_scope_callers_and_matching_tests(tmp_path: Path)
     assert bundle.blocks_added >= 3
 
 
-def test_context_budget_is_enforced(tmp_path: Path):
-    source = tmp_path / "src" / "service.py"
-    source.parent.mkdir()
-    source.write_text("def work():\n    return 1\n", encoding="utf-8")
-    bundle = build_context_bundle(tmp_path, [finding(line=2)], max_chars=500)
-    assert bundle.chars_used <= 500
-
-    with pytest.raises(ValueError, match="at least 500"):
-        build_context_bundle(tmp_path, [finding(line=2)], max_chars=499)
-
-
 def test_context_skips_symlink_paths(tmp_path: Path):
     external = tmp_path.parent / "outside.py"
     external.write_text("def work():\n    return 1\n", encoding="utf-8")

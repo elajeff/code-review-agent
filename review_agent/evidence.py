@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import re
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path
 
 from .git_diff import ChangedFile
 from .models import AcceptedFinding, CandidateFinding, ContextReviewResponse, Priority, RejectedFinding
-from .source import get_head_commit, read_reviewed_source, split_lines
+from .source import get_head_commit, read_reviewed_source, relative_parts, split_lines
 
 
 def assign_priority(finding: CandidateFinding) -> Priority:
@@ -24,23 +24,6 @@ def _normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def _safe_relative_path(raw: str) -> str | None:
-    if not isinstance(raw, str) or not raw or "\x00" in raw:
-        return None
-    if PureWindowsPath(raw).drive:
-        return None
-    normalized = raw.replace("\\", "/")
-    parts = normalized.split("/")
-    parsed = PurePosixPath(normalized)
-    if normalized.startswith("/") or parsed.is_absolute():
-        return None
-    if any(part in {"", ".", ".."} for part in parts):
-        return None
-    if parsed.suffix != ".py":
-        return None
-    return normalized
-
-
 def validate_findings(
     repo: Path,
     changed_files: list[ChangedFile],
@@ -53,10 +36,11 @@ def validate_findings(
     head_commit = get_head_commit(repo)
 
     for candidate in candidates:
-        path = _safe_relative_path(candidate.file)
-        if path is None:
+        parts = relative_parts(candidate.file)
+        if parts is None:
             rejected.append(_reject(candidate, "Path is not a safe repository-relative Python file."))
             continue
+        path = "/".join(parts)
         changed = changed_by_path.get(path)
         if changed is None:
             rejected.append(_reject(candidate, "File is not a changed Python file in this diff."))
@@ -118,7 +102,6 @@ def validate_findings(
             evidence_excerpt=candidate.evidence_excerpt.strip(),
             confidence=candidate.confidence,
             priority=assign_priority(candidate),
-            context_decision="not_run",
             reproduction_hint=candidate.reproduction_hint.strip(),
             reproduction_test=candidate.reproduction_test.strip(),
         ))
@@ -162,8 +145,6 @@ _CONTEXT_BLOCK_HEADER = re.compile(r"^\[[^:\]]+: (.+):(\d+)-(\d+)\]$")
 
 def _context_for_file(context_text: str, evidence_file: str) -> str:
     """Return only blocks labeled with the file cited by the context assessment."""
-    if not evidence_file:
-        return ""
     matching_lines: list[str] = []
     current_file: str | None = None
     for line in context_text.splitlines():
