@@ -187,6 +187,17 @@ def test_context_bundle_includes_before_and_after_diff_hunk(tmp_path: Path):
     assert "+    if amount < balance:" in bundle.text
 
 
+@pytest.mark.parametrize("terms", [1500, 5000])
+def test_a_long_expression_does_not_stop_the_review(tmp_path: Path, terms):
+    (tmp_path / "wallet.py").write_text(
+        "TOTAL = " + " + ".join(["1"] * terms) + "\ndef withdraw(amount):\n    return amount\n", encoding="utf-8",
+    )
+
+    bundle = build_context_bundle(tmp_path, [finding(file="wallet.py", line=3)])
+
+    assert "return amount" in bundle.text
+
+
 def test_context_quote_in_wrong_file_does_not_suppress_candidate():
     from review_agent.models import AcceptedFinding
 

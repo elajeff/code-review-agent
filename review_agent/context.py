@@ -155,38 +155,33 @@ def _line_excerpt(
     return focus_text[:max_chars]
 
 
-def _enclosing_scopes(source: str, line: int) -> list[ast.AST]:
+def _syntax_nodes(source: str) -> list[ast.AST]:
+    """List every node of the file, or none if Python can't parse it."""
     try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
+        return list(ast.walk(ast.parse(source)))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        # An expression with thousands of terms is too deep for the parser.
         return []
-    scopes: list[ast.AST] = []
 
-    def walk(node: ast.AST) -> None:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            end = getattr(node, "end_lineno", node.lineno)
-            if node.lineno <= line <= end:
-                scopes.append(node)
-        for child in ast.iter_child_nodes(node):
-            walk(child)
 
-    walk(tree)
-    scopes.sort(key=lambda item: getattr(item, "end_lineno", item.lineno) - item.lineno)
-    return scopes
+def _enclosing_scopes(source: str, line: int) -> list[ast.AST]:
+    scopes = [
+        node for node in _syntax_nodes(source)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and node.lineno <= line <= node.end_lineno
+    ]
+    return sorted(scopes, key=lambda node: node.end_lineno - node.lineno)
 
 
 def _related_calls(source: str, target_names: set[str]) -> tuple[set[str], list[tuple[int, int, str]]]:
     """Parse a file once to find direct call sites and the functions that contain them."""
     if not target_names:
         return set(), []
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return set(), []
-    functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    nodes = _syntax_nodes(source)
+    functions = [node for node in nodes if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
     callers: set[str] = set()
     sites: list[tuple[int, int, str]] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -210,13 +205,9 @@ def _test_snippets(source: str, target_names: set[str]) -> list[tuple[int, int, 
     targets = {name.casefold() for name in target_names if len(name) >= 4}
     if not targets:
         return []
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return []
 
     snippets: list[tuple[int, int, str]] = []
-    for node in ast.walk(tree):
+    for node in _syntax_nodes(source):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test"):
             continue
         segment = (ast.get_source_segment(source, node) or "").casefold()
