@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ from .evaluation import load_cases, run_evaluation, write_evaluation
 from .gemini_review import review_diff
 from .git_diff import find_repo_root, get_python_diff, leave_out_unreadable
 from .models import CheckResult, ReviewReport
-from .report import write_report
+from .report import refuse_links, write_report
 from .review_steps import check_response
 
 
@@ -86,9 +87,9 @@ def _run_evaluation(args: argparse.Namespace) -> int:
 def _run_review(args: argparse.Namespace) -> int:
     try:
         repo = find_repo_root(Path(args.repo).expanduser().resolve())
-        output_dir = Path(args.output).expanduser()
-        if not output_dir.is_absolute():
-            output_dir = (repo / output_dir).resolve()
+        # Not resolve(), which would follow a link before refuse_links sees it.
+        output_dir = Path(os.path.abspath(repo / Path(args.output).expanduser()))
+        refuse_links(output_dir, repo)
         settings = load_settings()
         diff_text, changed_files = get_python_diff(repo, args.base, max_chars=settings.max_diff_chars)
         if not diff_text.strip() or not changed_files:
