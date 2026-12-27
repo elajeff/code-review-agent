@@ -132,6 +132,26 @@ def test_reports_do_not_show_up_as_new_files(review, tmp_path):
     assert status.stdout == ""
 
 
+@pytest.mark.parametrize("linked", [".code-review-output", "review.md", "reproductions"])
+def test_a_link_in_the_branch_cannot_send_the_report_elsewhere(review, tmp_path, tmp_path_factory, linked):
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "review.md").write_text("mine", encoding="utf-8")
+    output = tmp_path / ".code-review-output"
+    link = output if linked == output.name else output / linked
+    link.parent.mkdir(exist_ok=True)
+    try:
+        link.symlink_to(outside / "review.md" if linked == "review.md" else outside, linked != "review.md")
+    except OSError:
+        pytest.skip("Symlinks are unavailable here")
+
+    # The fixture asserts that the command succeeded.
+    with pytest.raises(AssertionError):
+        review([finding(reproduction_test="def test_x(): pass")], assessment)
+
+    assert [path.name for path in outside.iterdir()] == ["review.md"]
+    assert (outside / "review.md").read_text(encoding="utf-8") == "mine"
+
+
 def test_an_existing_output_folder_is_left_alone(review, tmp_path):
     (tmp_path / ".code-review-output").mkdir()
 

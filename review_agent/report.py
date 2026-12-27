@@ -18,6 +18,15 @@ def make_output_dir(output_dir: Path) -> None:
     (output_dir / ".gitignore").write_text("*\n", encoding="utf-8")
 
 
+def refuse_links(output_dir: Path, repo: Path) -> None:
+    """Stop if a link inside the repository would make the report overwrite a file somewhere else."""
+    written = [output_dir / name for name in ("review.json", "review.md", "reproductions")]
+    drafts = output_dir.glob("reproductions/draft_*.py")
+    for path in [*output_dir.parents, output_dir, *written, *drafts]:
+        if path.is_relative_to(repo) and path.is_symlink():
+            raise ValueError(f"{path} is a link, so the report isn't written there. Remove it or choose another --output.")
+
+
 def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = False) -> tuple[Path, Path]:
     make_output_dir(output_dir)
     json_path = output_dir / "review.json"
