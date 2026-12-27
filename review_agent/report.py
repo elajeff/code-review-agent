@@ -55,8 +55,8 @@ def write_report(report: ReviewReport, output_dir: Path, draft_repros: bool = Fa
             f"- **Severity:** {finding.severity} · **Review order:** {finding.priority} · **Category:** {finding.category}",
             f"- **Context check:** {finding.context_decision} — {finding.context_notes}",
             f"- **Model confidence:** {finding.confidence:.0%} (Gemini's own estimate)", "",
-            finding.explanation, "", f"**When it occurs:** {finding.preconditions}",
-            f"**Expected:** {finding.expected_behavior}", f"**Actual:** {finding.actual_behavior}",
+            finding.explanation, "", f"- **When it occurs:** {finding.preconditions}",
+            f"- **Expected:** {finding.expected_behavior}", f"- **Actual:** {finding.actual_behavior}",
             "", "Evidence excerpt:", "", "```python", finding.evidence_excerpt, "```", "",
         ])
         if finding.reproduction_hint:
