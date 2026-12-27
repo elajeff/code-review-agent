@@ -17,7 +17,7 @@ def split_lines(text: str) -> list[str]:
     return text.removesuffix("\n").split("\n")
 
 
-def _relative_parts(relative_path: str) -> tuple[str, ...] | None:
+def relative_parts(relative_path: str) -> tuple[str, ...] | None:
     """Reject absolute paths, drives, traversal, NULs and ambiguous path segments."""
     if not isinstance(relative_path, str) or not relative_path or "\x00" in relative_path:
         return None
@@ -44,7 +44,7 @@ def _is_link_or_junction(path: Path) -> bool:
 
 
 def safe_source_path(repo: Path, relative_path: str) -> Path | None:
-    parts = _relative_parts(relative_path)
+    parts = relative_parts(relative_path)
     if parts is None:
         return None
 
@@ -136,7 +136,7 @@ def read_reviewed_source(
     head_commit: str | None = None,
 ) -> str | None:
     """Read the reviewed commit in Git repos, or disk files in test fixtures."""
-    if _relative_parts(relative_path) is None:
+    if relative_parts(relative_path) is None:
         return None
     root = repo.resolve()
     normalized_relative = relative_path.replace("\\", "/")

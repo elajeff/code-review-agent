@@ -15,11 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from .git_diff import HUNK, ChangedFile, with_new_line_numbers
-from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, safe_source_path, split_lines
+from .source import EXCLUDED_DIRS, get_head_commit, read_reviewed_source, split_lines
 
 DEFAULT_CONTEXT_BUDGET = 12_000
 MAX_FILES_TO_SCAN = 250
-MAX_FILE_BYTES = 150_000
 MAX_SCOPE_CHARS = 2_600
 MAX_HUNK_CHARS = 2_600
 MAX_CALL_SITES = 3
@@ -49,9 +48,6 @@ def _tracked_python_files(repo: Path) -> list[str]:
     if is_git_repo:
         paths = [item.decode("utf-8", errors="replace") for item in result.stdout.split(b"\0") if item]
     else:
-        paths = []
-
-    if not is_git_repo:
         # The fallback is mainly for small test fixtures. Prune dependency/cache
         # directories during traversal rather than walking them and filtering later.
         paths = []
@@ -68,13 +64,7 @@ def _tracked_python_files(repo: Path) -> list[str]:
                         break
             if len(paths) > MAX_FILES_TO_SCAN:
                 break
-    safe = []
-    for rel in sorted(set(paths)):
-        if not rel.endswith(".py") or any(part in EXCLUDED_DIRS for part in rel.split("/")):
-            continue
-        if is_git_repo or safe_source_path(repo, rel) is not None:
-            safe.append(rel)
-    return safe
+    return [path for path in sorted(paths) if path.endswith(".py") and not EXCLUDED_DIRS.intersection(path.split("/"))]
 
 
 def _files_mentioning(repo: Path, head_commit: str | None, paths: list[str], names: set[str]) -> list[str]:
@@ -175,8 +165,6 @@ def _enclosing_scopes(source: str, line: int) -> list[ast.AST]:
 
 def _related_calls(source: str, target_names: set[str]) -> tuple[set[str], list[tuple[int, int, str]]]:
     """Parse a file once to find direct call sites and the functions that contain them."""
-    if not target_names:
-        return set(), []
     nodes = _syntax_nodes(source)
     functions = [node for node in nodes if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
     callers: set[str] = set()
@@ -188,9 +176,7 @@ def _related_calls(source: str, target_names: set[str]) -> tuple[set[str], list[
         called_name = func.id if isinstance(func, ast.Name) else (func.attr if isinstance(func, ast.Attribute) else "")
         if called_name not in target_names:
             continue
-        line = getattr(node, "lineno", None)
-        if not isinstance(line, int):
-            continue
+        line = node.lineno
         start, end = max(1, line - 3), line + 3
         sites.append((start, end, f"call to {called_name}"))
         containing = [fn for fn in functions if fn.lineno <= line <= getattr(fn, "end_lineno", fn.lineno)]
@@ -203,9 +189,6 @@ def _related_calls(source: str, target_names: set[str]) -> tuple[set[str], list[
 
 def _test_snippets(source: str, target_names: set[str]) -> list[tuple[int, int, str]]:
     targets = {name.casefold() for name in target_names if len(name) >= 4}
-    if not targets:
-        return []
-
     snippets: list[tuple[int, int, str]] = []
     for node in _syntax_nodes(source):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test"):
@@ -229,11 +212,7 @@ def _relevant_diff_hunk(changed: ChangedFile, target_line: int) -> tuple[int, in
         hunk_new_start = int(match.group(1))
         hunk_new_count = int(match.group(2) or 1)
         # Range lines extend to the next hunk (or the end of this changed file).
-        next_index = len(lines)
-        for candidate_index in range(index + 1, len(lines)):
-            if HUNK.match(lines[candidate_index]):
-                next_index = candidate_index
-                break
+        next_index = next((i for i in range(index + 1, len(lines)) if HUNK.match(lines[i])), len(lines))
         if hunk_new_start <= target_line <= hunk_new_start + max(0, hunk_new_count - 1):
             return _hunk_excerpt(lines[index:next_index], target_line)
     return None
@@ -264,11 +243,6 @@ def build_context_bundle(
     Order of retrieval: relevant diff hunk, enclosing scope, module imports, direct
     callers, then matching tests. Lower-priority blocks are omitted at the budget.
     """
-    if max_chars < 500:
-        raise ValueError("Context budget must be at least 500 characters.")
-    findings = list(findings)
-    if not findings:
-        return ContextBundle(text="", chars_used=0, files_scanned=0, truncated=False, blocks_added=0)
     repo = repo.resolve()
     head_commit = get_head_commit(repo)
     files = _tracked_python_files(repo)
@@ -285,9 +259,6 @@ def build_context_bundle(
             return
         block = f"[{kind}: {path}:{start}-{end}]\n{raw_text.strip()}"
         remaining = max_chars - used
-        if remaining <= 0:
-            truncated = True
-            return
         if len(block) > remaining:
             if remaining < 200:
                 truncated = True
@@ -311,13 +282,11 @@ def build_context_bundle(
     for finding in findings:
         path = str(getattr(finding, "file", ""))
         line = int(getattr(finding, "line", 0) or 0)
-        source = read_reviewed_source(repo, path, MAX_FILE_BYTES, head_commit=head_commit)
+        source = read_reviewed_source(repo, path, head_commit=head_commit)
         if source is None or not line:
             continue
         scanned_paths.add(path)
         lines = split_lines(source)
-        if not 1 <= line <= len(lines):
-            continue
         changed = changed_by_path.get(path)
         if changed is not None:
             hunk = _relevant_diff_hunk(changed, line)
@@ -326,9 +295,7 @@ def build_context_bundle(
         scopes = _enclosing_scopes(source, line)
         if scopes:
             scope = scopes[0]
-            start = int(getattr(scope, "lineno", line))
-            end = int(getattr(scope, "end_lineno", line))
-            name = str(getattr(scope, "name", ""))
+            start, end, name = scope.lineno, scope.end_lineno, scope.name
             # Python calls __init__ and the other dunder methods through the class.
             if name.startswith("__") and name.endswith("__"):
                 name = next((str(item.name) for item in scopes if isinstance(item, ast.ClassDef)), "")
@@ -370,7 +337,7 @@ def build_context_bundle(
             # Stop searching once the useful examples are found; tests are searched next.
             if used >= max_chars or call_count >= MAX_CALL_SITES:
                 break
-            source = read_reviewed_source(repo, path, MAX_FILE_BYTES, head_commit=head_commit)
+            source = read_reviewed_source(repo, path, head_commit=head_commit)
             if source is None:
                 continue
             scanned_paths.add(path)
@@ -389,7 +356,7 @@ def build_context_bundle(
         for path in files_to_scan(test_paths, candidate_names | caller_names):
             if used >= max_chars or test_count >= MAX_TEST_SNIPPETS:
                 break
-            source = read_reviewed_source(repo, path, MAX_FILE_BYTES, head_commit=head_commit)
+            source = read_reviewed_source(repo, path, head_commit=head_commit)
             if source is None:
                 continue
             scanned_paths.add(path)
@@ -405,7 +372,6 @@ def build_context_bundle(
         tail = "[Context policy: additional source omitted because a safety budget was reached.]"
         if used + len(tail) <= max_chars:
             blocks.append(tail)
-            used += len(tail)
 
     text = "\n\n".join(blocks)
     return ContextBundle(text=text, chars_used=len(text), files_scanned=len(scanned_paths), truncated=truncated, blocks_added=len(blocks))
