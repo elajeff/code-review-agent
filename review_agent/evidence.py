@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .git_diff import ChangedFile
 from .models import AcceptedFinding, CandidateFinding, ContextReviewResponse, Priority, RejectedFinding
-from .source import get_head_commit, read_reviewed_source
+from .source import get_head_commit, read_reviewed_source, split_lines
 
 
 def assign_priority(finding: CandidateFinding) -> Priority:
@@ -69,7 +69,7 @@ def validate_findings(
         if source_text is None:
             rejected.append(_reject(candidate, "Referenced source file is unavailable, unsafe, too large, or not valid UTF-8."))
             continue
-        lines = source_text.splitlines()
+        lines = split_lines(source_text)
         if not 1 <= candidate.line <= len(lines):
             rejected.append(_reject(candidate, "Line number is outside the current file."))
             continue

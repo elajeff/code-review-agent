@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import subprocess
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -11,6 +10,11 @@ EXCLUDED_DIRS = {
     ".git", ".venv", "venv", "env", "node_modules", "__pycache__",
     ".pytest_cache", ".mypy_cache", ".ruff_cache", "site-packages", "dist", "build",
 }
+
+
+def split_lines(text: str) -> list[str]:
+    """Split where Git does. str.splitlines() also splits on form feeds and other characters, which shifts the numbers."""
+    return text.removesuffix("\n").split("\n")
 
 
 def _relative_parts(relative_path: str) -> tuple[str, ...] | None:
@@ -117,7 +121,7 @@ def _read_head_file(repo_text: str, commit: str, relative_path: str, max_bytes: 
             timeout=5,
         )
         # Decoded here: on Windows, a decode error inside run() leaves stdout as None instead of raising.
-        content = io.TextIOWrapper(io.BytesIO(result.stdout), encoding="utf-8-sig").read()
+        content = result.stdout.decode("utf-8-sig").replace("\r\n", "\n")
     except (OSError, UnicodeError, subprocess.SubprocessError):
         return None
     if result.returncode != 0 or len(content.encode("utf-8")) > max_bytes:
