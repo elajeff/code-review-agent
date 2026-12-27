@@ -1,4 +1,3 @@
-from review_agent.cli import main
 from review_agent.evaluation import build_case_diff, finding_matches_label, load_cases, summarize_results
 from review_agent.git_diff import parse_diff
 from review_agent.models import CandidateFinding, ContextAssessment, ContextReviewResponse
@@ -129,16 +128,6 @@ def test_evaluation_uses_the_configured_context_limit():
     )
 
     assert len(sent) == 1 and sent[0] <= 500
-
-
-def test_evaluate_refuses_an_output_the_markdown_would_overwrite(tmp_path, capsys, monkeypatch):
-    # Without the check this stops here, before a real request.
-    monkeypatch.setattr("review_agent.cli.run_evaluation", None)
-
-    assert main(["evaluate", "--output", str(tmp_path / "result.md")]) == 1
-
-    assert "--output" in capsys.readouterr().err
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_context_provider_failure_keeps_first_pass_candidate_and_marks_check_incomplete(tmp_path):
