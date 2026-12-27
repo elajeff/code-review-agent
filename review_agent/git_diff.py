@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .source import read_reviewed_source
+from .source import read_reviewed_source, split_lines
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 DIFF_TIMEOUT_SECONDS = 30
@@ -145,6 +145,7 @@ def get_python_diff(
     ]
     # A file's byte order mark shows up after the +, - or space of its first line.
     diff_text = re.sub(r"(?m)^([ +-])\ufeff", r"\1", _run_bounded_diff(repo, command, max_chars))
+    diff_text = diff_text.replace("\r\n", "\n")
     return diff_text, parse_diff(diff_text)
 
 
@@ -164,7 +165,7 @@ def leave_out_unreadable(
 def with_new_line_numbers(diff_text: str) -> Iterator[tuple[int | None, str]]:
     """Pair each diff line with its line number in the new file, or None if it has none."""
     number: int | None = None
-    for line in diff_text.splitlines():
+    for line in split_lines(diff_text):
         match = HUNK.match(line)
         if match:
             number = int(match.group(1))
