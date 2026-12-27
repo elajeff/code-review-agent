@@ -107,6 +107,14 @@ def test_malformed_finding_does_not_lose_the_others(review):
     assert "confidence" in report["rejected_findings"][0]["reason"]
 
 
+def test_findings_over_the_limit_are_dropped(review, monkeypatch):
+    monkeypatch.setenv("REVIEW_MAX_FINDINGS", "1")
+
+    report = review([finding(), finding(title="Second finding")], assessment)
+
+    assert [item["title"] for item in report["findings"]] == ["Negative amount increases balance"]
+
+
 def test_context_quote_copied_with_its_line_number_counts(review):
     def assess(candidate):
         return assessment(

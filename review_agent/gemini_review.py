@@ -189,7 +189,8 @@ def review_diff(
         api_key, model, SYSTEM_PROMPT + "\n\n" + task, ReviewResponse, "findings", "review"
     )
     response = ReviewResponse(summary=str(reply.get("summary") or ""))
-    for item in reply["findings"]:
+    # The prompt asks for this limit, but Gemini can return more.
+    for item in reply["findings"][:max_findings]:
         try:
             response.findings.append(CandidateFinding.model_validate(item))
         except ValidationError as exc:
